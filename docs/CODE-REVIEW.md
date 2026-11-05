@@ -1,5 +1,7 @@
 # HyperSwitch 代码审查（UI 重设计后）
 
+> 说明：这是审查时的快照。后续提交已修复以下高优先级问题：AX 激活移到专用队列、缩略图超时 10 秒后释放槽位、内容列表缺失窗口强制刷新、多屏 Quartz/Cocoa 坐标转换、滚轮/键盘导航重置 hover gate、opening 期间按键排队、prefetch 取消、`sharingType = .none` 隐私、崩溃日志队列自锁、长标题 tooltip。仍然保留的限制（App Switcher 旧模式、Secure Input Carbon 兜底、全尺寸 hover 预览等）在 README 的“已知限制”中说明。
+
 审查范围：`Sources/HyperSwitch` 全部 Swift 文件，重点看并发、事件 tap、面板显示、窗口排序、缩略图流水线和卡片布局。没有修改源码。审查快照下 `swift build` 通过（仅 CommandLineTools 搜索路径警告）。
 
 ## 结论
