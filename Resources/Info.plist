@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleExecutable</key>
+    <string>HyperSwitch</string>
+    <key>CFBundleIconFile</key>
+    <string>HyperSwitch</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.hyperswitch.ng</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>HyperSwitch</string>
+    <key>CFBundleDisplayName</key>
+    <string>HyperSwitch</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.utilities</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>NSSupportsAutomaticGraphicsSwitching</key>
+    <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>HyperSwitch NG contributors. Original HyperSwitch by Christian Baumgart.</string>
+    <key>NSAccessibilityUsageDescription</key>
+    <string>HyperSwitch uses Accessibility to intercept the Command-Tab shortcut and to raise the window you select.</string>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>HyperSwitch captures window thumbnails so you can recognize the window you are switching to.</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.hyperswitch.ng.commands</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>hyperswitch-ng</string>
+            </array>
+        </dict>
+    </array>
+</dict>
+</plist>

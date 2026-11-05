@@ -1,0 +1,275 @@
+import AppKit
+import ServiceManagement
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    static weak var shared: AppDelegate?
+
+    private let settings = AppSettings.shared
+    private let thumbnailService = ThumbnailService()
+    private let appOrder = AppOrderTracker()
+
+    private var switcher: SwitcherController!
+    private var hotKeyTap: HotKeyTap!
+    private var statusBar: StatusBarController!
+    private var onboarding: OnboardingWindowController?
+    private var preferences: PreferencesWindowController?
+    private var workspaceObservers: [NSObjectProtocol] = []
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.shared = self
+        settings.registerDefaults()
+        CrashReporter.install()
+
+        Log.info("HyperSwitch launching. \(Permissions.snapshotDescription())")
+        Log.info("Bundle: \(Bundle.main.bundlePath)")
+        if NSWorkspace.shared.runningApplications.contains(where: {
+            $0.bundleIdentifier == "com.bahoom.HyperSwitch"
+        }) {
+            Log.error("The original HyperSwitch is still running; quit it to avoid duplicate switchers")
+        }
+
+        hotKeyTap = HotKeyTap()
+        switcher = SwitcherController(thumbnailService: thumbnailService, appOrder: appOrder)
+        statusBar = StatusBarController()
+
+        wireHotKeyTap()
+        wireStatusBar()
+        wireWorkspaceObservers()
+
+        let tapStarted = hotKeyTap.start()
+        statusBar.setWarning(!(Permissions.accessibility && Permissions.screenRecording))
+        statusBar.refresh()
+
+        if !Permissions.accessibility {
+            Log.error("Accessibility is not granted; ⌘Tab interception is unavailable")
+        }
+        if !Permissions.screenRecording {
+            Log.error("Screen Recording is not granted; thumbnails will fall back to app icons")
+        }
+
+        if !CommandLine.arguments.contains("--self-test") {
+            switcher.warmUp()
+        }
+
+        if CommandLine.arguments.contains("--self-test") {
+            SelfTest.run(
+                thumbnailService: thumbnailService,
+                appOrder: appOrder,
+                tapStarted: tapStarted
+            )
+            return
+        }
+        if CommandLine.arguments.contains("--ui-test") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                self?.switcher.showProgrammatically()
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
+                guard let self else { return }
+                let url = SelfTest.logDirectory.appendingPathComponent("self-test-panel.png")
+                _ = self.switcher.saveSnapshot(to: url)
+                NSApp.terminate(nil)
+            }
+            return
+        }
+
+        if !settings.completedOnboarding || !Permissions.accessibility || !Permissions.screenRecording {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                self?.showOnboarding()
+            }
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        hotKeyTap?.stop()
+        for observer in workspaceObservers {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
+        workspaceObservers.removeAll()
+        Log.info("HyperSwitch terminated")
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            guard url.scheme == "hyperswitch-ng" else { continue }
+            switch url.host {
+            case "show":
+                switcher.showProgrammatically()
+            case "hide":
+                switcher.cancel()
+            case "snapshot":
+                let url = SelfTest.logDirectory.appendingPathComponent("self-test-panel.png")
+                _ = switcher.saveSnapshot(to: url)
+            case "preferences":
+                showPreferences()
+            case "setup":
+                showOnboarding()
+            default:
+                Log.error("Unknown URL command: \(url.absoluteString)")
+            }
+        }
+    }
+
+    // MARK: - Wiring
+
+    private func wireHotKeyTap() {
+        hotKeyTap.onCmdTab = { [weak self] backwards in
+            MainActor.assumeIsolated {
+                self?.switcher.handleCmdTab(backwards: backwards)
+            }
+        }
+        hotKeyTap.onKeyDown = { [weak self] data in
+            MainActor.assumeIsolated {
+                self?.switcher.handleKeyDown(data)
+            }
+        }
+        hotKeyTap.onCommandReleased = { [weak self] in
+            MainActor.assumeIsolated {
+                self?.switcher.handleCommandReleased()
+            }
+        }
+        switcher.onVisibilityChanged = { [weak self] open in
+            self?.hotKeyTap.setSwitcherOpen(open)
+        }
+        switcher.onPermissionIssue = { [weak self] message in
+            Log.error("Thumbnail permission issue: \(message)")
+            self?.statusBar.setWarning(true)
+        }
+        hotKeyTap.onTapUnavailable = { [weak self] reason in
+            MainActor.assumeIsolated {
+                Log.error("Event tap unavailable: \(reason)")
+                self?.hotKeyTap.stop()
+                self?.switcher.cancel()
+                self?.statusBar.setWarning(true)
+                self?.statusBar.refresh()
+            }
+        }
+    }
+
+    private func wireStatusBar() {
+        statusBar.onShowSwitcher = { [weak self] in
+            self?.switcher.showProgrammatically()
+        }
+        statusBar.onShowPreferences = { [weak self] in
+            self?.showPreferences()
+        }
+        statusBar.onShowSetup = { [weak self] in
+            self?.showOnboarding()
+        }
+        statusBar.onRecheckPermissions = { [weak self] in
+            self?.recheckPermissions()
+        }
+        statusBar.onToggleLaunchAtLogin = { [weak self] enabled in
+            self?.setLaunchAtLogin(enabled)
+        }
+        statusBar.onResetOrder = { [weak self] in
+            self?.switcher.resetOrder()
+        }
+        statusBar.onQuit = {
+            NSApp.terminate(nil)
+        }
+    }
+
+    private func wireWorkspaceObservers() {
+        let center = NSWorkspace.shared.notificationCenter
+        let wake = center.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                Log.info("System woke; restarting event tap")
+                self?.hotKeyTap.restart()
+            }
+        }
+        let session = center.addObserver(
+            forName: NSWorkspace.sessionDidBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                Log.info("Session became active; restarting event tap")
+                self?.hotKeyTap.restart()
+            }
+        }
+        workspaceObservers = [wake, session]
+    }
+
+    // MARK: - Windows
+
+    private func showOnboarding() {
+        if onboarding == nil {
+            let controller = OnboardingWindowController()
+            controller.onRecheck = { [weak self] in
+                self?.recheckPermissions()
+            }
+            onboarding = controller
+        }
+        onboarding?.show()
+    }
+
+    private func showPreferences() {
+        if preferences == nil {
+            let controller = PreferencesWindowController()
+            controller.onResetOrder = { [weak self] in
+                self?.switcher.resetOrder()
+            }
+            controller.onToggleLaunchAtLogin = { [weak self] enabled in
+                self?.setLaunchAtLogin(enabled)
+            }
+            preferences = controller
+        }
+        preferences?.show()
+    }
+
+    private func recheckPermissions() {
+        let started = hotKeyTap.start()
+        if !started && Permissions.accessibility {
+            hotKeyTap.restart()
+        }
+
+        switcher.refreshAfterPermissionChange()
+        statusBar.setWarning(!(Permissions.accessibility && Permissions.screenRecording))
+        statusBar.refresh()
+        onboarding?.refresh()
+
+        Log.info("Rechecked permissions. tap=\(started) \(Permissions.snapshotDescription())")
+    }
+
+    // MARK: - Launch at login
+
+    var launchAtLogin: Bool {
+        SMAppService.mainApp.status == .enabled
+    }
+
+    private func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            Log.error("Launch at login change failed: \(error.localizedDescription)")
+            showAlert(
+                title: "Could not change launch at login",
+                message: "\(error.localizedDescription)\n\nIf HyperSwitch is running from a build folder, move HyperSwitch.app to /Applications and try again."
+            )
+        }
+        statusBar.refresh()
+    }
+
+    private func showAlert(title: String, message: String) {
+        NSApp.activate()
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
+}
