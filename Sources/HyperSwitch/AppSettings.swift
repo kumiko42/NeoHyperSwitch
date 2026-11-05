@@ -282,6 +282,7 @@ final class AppSettings {
         ] {
             defaults.removeObject(forKey: key)
         }
+        defaults.removeObject(forKey: "appOrderBundleIDs")
         registerDefaults()
         NotificationCenter.default.post(name: Self.changedNotification, object: nil)
     }
