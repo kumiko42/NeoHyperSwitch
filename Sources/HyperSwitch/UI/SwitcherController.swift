@@ -17,6 +17,7 @@ final class SwitcherController {
     private var commitOnCommandRelease = false
     private var commandReleaseTimer: Timer?
     private var prefetchWorkItem: DispatchWorkItem?
+    private var globalClickMonitor: Any?
 
     var onVisibilityChanged: ((Bool) -> Void)?
     var onPermissionIssue: ((String) -> Void)?
@@ -71,8 +72,11 @@ final class SwitcherController {
 
     private func prefetchPreviews() {
         guard Permissions.screenRecording else { return }
+        let screen = selectedScreen()
         let snapshot = WindowEnumerator.snapshot(
-            includeOffscreen: false,
+            includeOffscreen: AppSettings.shared.includeOffscreenWindows,
+            includeOtherScreens: AppSettings.shared.includeOtherScreens,
+            screenFrame: screen.map { quartzFrame(for: $0) },
             excludedBundleIDs: AppSettings.shared.excludedBundleIDs,
             appOrder: appOrder
         )
@@ -80,6 +84,7 @@ final class SwitcherController {
         for window in snapshot {
             _ = iconCache.icon(for: window.bundleID, pid: window.pid)
         }
+        thumbnailService.setBackingScale(screen?.backingScaleFactor ?? 2)
         thumbnailService.setMaxPixelWidth(AppSettings.shared.thumbnailQuality.maxPixelWidth)
         thumbnailService.prepare(windows: snapshot)
         Log.info("Prefetching previews for \(snapshot.count) on-screen windows")
@@ -97,14 +102,18 @@ final class SwitcherController {
     }
 
     func showProgrammatically() {
-        show(backwards: false, commitOnCommandRelease: false)
+        show(backwards: false, currentAppOnly: false, commitOnCommandRelease: false)
     }
 
-    func handleCmdTab(backwards: Bool) {
+    func handleCmdTab(backwards: Bool, currentApp: Bool) {
         if isOpen {
             move(by: backwards ? -1 : 1)
         } else {
-            show(backwards: backwards, commitOnCommandRelease: true)
+            show(
+                backwards: backwards,
+                currentAppOnly: currentApp,
+                commitOnCommandRelease: true
+            )
         }
     }
 
@@ -113,9 +122,11 @@ final class SwitcherController {
 
         if data.hasCommand {
             if data.keyCode == KeyCode.tab {
-                move(by: data.hasShift ? -1 : 1)
+                move(by: (data.hasShift && AppSettings.shared.shiftCyclesBackwards) ? -1 : 1)
             } else if data.keyCode == KeyCode.escape {
                 cancel()
+            } else if !data.hasControl, !data.hasOption {
+                appendSearchCharacters(data.characters)
             }
             // Other Command shortcuts are deliberately swallowed while the
             // switcher is open; they should not reach the background app.
@@ -128,7 +139,7 @@ final class SwitcherController {
         case KeyCode.returnKey, KeyCode.keypadEnter:
             commit(index: selectedIndex)
         case KeyCode.tab:
-            move(by: data.hasShift ? -1 : 1)
+            move(by: (data.hasShift && AppSettings.shared.shiftCyclesBackwards) ? -1 : 1)
         case KeyCode.leftArrow:
             move(by: -1)
         case KeyCode.rightArrow:
@@ -143,18 +154,21 @@ final class SwitcherController {
             selectFirstSearchMatch()
         default:
             guard !data.hasControl, !data.hasOption else { return }
-            let text = data.characters
-            guard !text.isEmpty else { return }
-            let printable = String(
-                text.unicodeScalars.filter { scalar in
-                    !CharacterSet.controlCharacters.contains(scalar)
-                }
-            )
-            guard !printable.isEmpty else { return }
-            guard searchBuffer.count < 64 else { return }
-            searchBuffer.append(printable)
-            selectFirstSearchMatch()
+            appendSearchCharacters(data.characters)
         }
+    }
+
+    private func appendSearchCharacters(_ text: String) {
+        guard !text.isEmpty else { return }
+        let printable = String(
+            text.unicodeScalars.filter { scalar in
+                !CharacterSet.controlCharacters.contains(scalar)
+            }
+        )
+        guard !printable.isEmpty else { return }
+        guard searchBuffer.count < 64 else { return }
+        searchBuffer.append(printable)
+        selectFirstSearchMatch()
     }
 
     func handleCommandReleased() {
@@ -196,15 +210,34 @@ final class SwitcherController {
         }
     }
 
-    private func show(backwards: Bool, commitOnCommandRelease: Bool) {
+    private func show(
+        backwards: Bool,
+        currentAppOnly: Bool,
+        commitOnCommandRelease: Bool
+    ) {
         guard !isOpen else { return }
+        prefetchWorkItem?.cancel()
+        prefetchWorkItem = nil
         let startedAt = ProcessInfo.processInfo.systemUptime
+        guard let screen = selectedScreen() else {
+            Log.error("No screen available to show switcher")
+            return
+        }
 
-        let snapshot = WindowEnumerator.snapshot(
+        var snapshot = WindowEnumerator.snapshot(
             includeOffscreen: AppSettings.shared.includeOffscreenWindows,
+            includeOtherScreens: AppSettings.shared.includeOtherScreens,
+            screenFrame: quartzFrame(for: screen),
             excludedBundleIDs: AppSettings.shared.excludedBundleIDs,
             appOrder: appOrder
         )
+        if currentAppOnly {
+            let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+                ?? snapshot.first?.pid
+            if let frontmostPID {
+                snapshot = snapshot.filter { $0.pid == frontmostPID }
+            }
+        }
         let afterSnapshot = ProcessInfo.processInfo.systemUptime
         guard !snapshot.isEmpty else {
             NSSound.beep()
@@ -233,16 +266,14 @@ final class SwitcherController {
         }
         let afterImages = ProcessInfo.processInfo.systemUptime
 
-        guard let screen = screenUnderMouse() else {
-            Log.error("No screen available to show switcher")
-            return
-        }
-
         isOpen = true
         panel.show(on: screen)
         let afterPanel = ProcessInfo.processInfo.systemUptime
         view.frame = panel.contentView?.bounds ?? screen.frame
         view.beginSession()
+        view.setItemWidth(CGFloat(AppSettings.shared.thumbnailSize))
+        view.largeAppIcons = AppSettings.shared.showLargeAppIcons
+        view.setTheme(AppSettings.shared.appearanceTheme)
         view.update(
             windows: windows,
             selectedIndex: selectedIndex,
@@ -250,11 +281,13 @@ final class SwitcherController {
         )
         let afterLayout = ProcessInfo.processInfo.systemUptime
         onVisibilityChanged?(true)
+        startGlobalClickMonitor()
 
         if commitOnCommandRelease {
             startCommandReleaseMonitor()
         }
 
+        thumbnailService.setBackingScale(screen.backingScaleFactor)
         thumbnailService.setMaxPixelWidth(AppSettings.shared.thumbnailQuality.maxPixelWidth)
         thumbnailService.beginInteractiveSession(windows: snapshot)
 
@@ -309,15 +342,47 @@ final class SwitcherController {
     private func close() {
         guard isOpen else { return }
         stopCommandReleaseMonitor()
+        stopGlobalClickMonitor()
         isOpen = false
         commitOnCommandRelease = false
-        panel.hide()
-        view.endSession()
+        let animated = AppSettings.shared.hideAnimation == .fade
+        panel.hide(animated: animated)
         onVisibilityChanged?(false)
+
+        if animated {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { [weak self] in
+                guard let self, !self.isOpen else { return }
+                self.clearSessionData()
+            }
+        } else {
+            clearSessionData()
+        }
+    }
+
+    private func clearSessionData() {
+        view.endSession()
         windows.removeAll(keepingCapacity: true)
         images.removeAll(keepingCapacity: true)
         searchBuffer = ""
         selectedIndex = 0
+    }
+
+    private func startGlobalClickMonitor() {
+        stopGlobalClickMonitor()
+        globalClickMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown]
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.cancel()
+            }
+        }
+    }
+
+    private func stopGlobalClickMonitor() {
+        if let globalClickMonitor {
+            NSEvent.removeMonitor(globalClickMonitor)
+            self.globalClickMonitor = nil
+        }
     }
 
     private func select(index: Int) {
@@ -331,7 +396,7 @@ final class SwitcherController {
         let count = windows.count
         let normalized = ((selectedIndex + delta) % count + count) % count
         selectedIndex = normalized
-        view.select(index: normalized)
+        view.selectFromKeyboard(index: normalized)
     }
 
     /// Type-to-search in the original switcher is silent: it jumps to the
@@ -348,7 +413,7 @@ final class SwitcherController {
             return
         }
         selectedIndex = index
-        view.select(index: index)
+        view.selectFromKeyboard(index: index)
     }
 
     private func commit(index: Int?) {
@@ -365,12 +430,13 @@ final class SwitcherController {
         Log.info("Activating window \(target.id) of \(target.appName): \(target.displayTitle) (index \(targetIndex))")
 
         // Let the panel leave the screen before the target app activates.
-        DispatchQueue.main.async {
+        let activationDelay = Double(AppSettings.shared.activationDelayMS) / 1000.0
+        DispatchQueue.main.asyncAfter(deadline: .now() + activationDelay) {
             WindowActivator.activate(target)
         }
         // Capture fresh previews after the switch settles so the next open
         // starts with current images instead of the previous session's cache.
-        schedulePrefetch(after: 1.2)
+        schedulePrefetch(after: activationDelay + 1.2)
     }
 
     private func applyThumbnail(windowID: CGWindowID, cgImage: CGImage) {
@@ -382,6 +448,28 @@ final class SwitcherController {
         )
         images[windowID] = image
         view.setImage(image, for: windowID)
+    }
+
+    private func selectedScreen() -> NSScreen? {
+        switch AppSettings.shared.screenChoice {
+        case .active:
+            return screenUnderMouse()
+        case .main:
+            return NSScreen.main ?? NSScreen.screens.first
+        }
+    }
+
+    /// CGWindowList bounds use Quartz coordinates (origin at the top-left of
+    /// the primary display), while NSScreen.frame uses Cocoa coordinates
+    /// (origin at the bottom-left). Convert before comparing.
+    private func quartzFrame(for screen: NSScreen) -> CGRect {
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
+        return CGRect(
+            x: screen.frame.minX,
+            y: primaryHeight - screen.frame.maxY,
+            width: screen.frame.width,
+            height: screen.frame.height
+        )
     }
 
     private func screenUnderMouse() -> NSScreen? {

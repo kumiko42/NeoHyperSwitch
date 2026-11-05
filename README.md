@@ -10,17 +10,17 @@ HyperSwitch NG 是一个面向现代 macOS 的**窗口级切换器**。按下 `�
 
 ## 功能
 
-- `⌘Tab` 窗口级切换；`Shift+⌘Tab` 反向切换。
-- 单行横向预览条：深色半透明（约 0.93 alpha）圆角条内，每个窗口约 176pt 宽，标题居中放在预览下方；1470pt 宽屏幕通常可见约 7 个，更多时整行跟随选择水平滚动，没有分页、页码、页脚或网格视图。
-- 选中项使用浅灰圆角背景，预览带 1px 浅色边框，标题为 semibold 白色；未选中标题为 regular 白色。
-- 卡片只显示预览和标题；标题为空时回退到应用名，没有应用图标/应用名行。缩略图未到时预览区域显示应用图标占位。
+- `⌘Tab` 窗口级切换；`Shift+⌘Tab` 反向切换；`⌘\`` 只切换当前应用的窗口。
+- 单行横向预览条：深色半透明（约 0.93 alpha）圆角条内，每个窗口默认约 176pt 宽，标题居中放在预览下方；1470pt 宽屏幕通常可见约 7 个，更多时整行跟随选择水平滚动，没有分页、页码、页脚或网格视图。
+- 选中项使用浅灰圆角背景，预览带 1px 浅色边框，标题为 semibold；支持 System / Dark / Light 主题。
+- 卡片只显示预览和标题；标题为空时回退到应用名，没有应用图标/应用名行。缩略图未到时预览区域显示应用图标占位，可切换大图标。
 - 输入字符会静默跳到第一个匹配窗口（匹配标题、应用名或 bundle ID）；`Backspace` 编辑缓冲区，没有搜索框或过滤列表。
 - 键盘导航：`←` / `→` 逐个移动，`↑` / `↓` 按当前可见数量跳转，`Tab` 前后移动，`Return` 确认，`Esc` 取消。
 - 鼠标悬停选中，滚轮切换选择，点击卡片激活；点击条外区域取消。
-- 默认只显示当前可见窗口；最小化、其他 Space 的窗口需在设置中开启离屏窗口（与旧版默认不显示最小化窗口一致）。
+- 默认只显示当前屏幕、当前 Space 的可见窗口；可在设置中包含其他 Space / 屏幕的窗口。
 - 应用 MRU 按 bundle ID 持久化；当前前台应用排第一，上一个应用排第二。
 - 缩略图内存缓存；应用启动后在后台预取窗口、图标和缩略图。
-- 排除指定应用、缩略图质量、登录时启动、重置应用顺序；菜单栏权限状态与 Setup 引导；URL 命令。
+- 可配置全局快捷键（修饰键、当前应用快捷键开关）、激活延迟、缩略图尺寸/质量、Dock/菜单栏显示、隐藏动画、排除应用、登录时启动；菜单栏权限状态与 Setup 引导；URL 命令。
 
 ## 系统要求
 
@@ -103,6 +103,7 @@ open "hyperswitch-ng://show"        # 打开切换器（松开 ⌘ 不会提交�
 open "hyperswitch-ng://hide"        # 关闭切换器
 open "hyperswitch-ng://snapshot"    # 将当前面板截图写到日志目录
 open "hyperswitch-ng://preferences" # 打开设置
+open "hyperswitch-ng://filters"     # 打开窗口筛选
 open "hyperswitch-ng://setup"       # 打开权限引导
 ```
 
@@ -110,21 +111,36 @@ URL 由 `AppDelegate` 的 URL 处理入口响应，scheme 在 `Resources/Info.pl
 
 ## 设置
 
-菜单位置：**Preferences…**（`⌘,`）。
+菜单栏 **Preferences…** 打开四页设置，结构对齐原版 0.3.10：
 
-| 设置 | 默认值 | 说明 |
-| --- | --- | --- |
-| Show windows on other Spaces and minimized windows | 关闭 | 开启后列出其他 Space 和最小化窗口；下次打开切换器生效 |
-| Thumbnail quality | Medium | Low / Medium / High 对应最大 320 / 480 / 720 像素宽；修改后下次打开切换器时清空缩略图缓存 |
-| Excluded applications | 空 | bundle ID，一行一个；也接受逗号、分号或空格分隔 |
-| Launch HyperSwitch at login | 关闭 | 注册为登录项；移动应用路径后可能需要重新开启 |
-| Reset Application Order | — | 清空持久化的应用 MRU，回退到系统当前顺序 |
+| 页面 | 设置 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| General | Run HyperSwitch in the background | 关闭 | 注册为登录项，并随登录启动；路径移动后可能需要重新开启 |
+| General | all windows: 修饰键 + Tab | ⌘ Command | 控制全局窗口切换快捷键；关闭复选框可完全交还系统 |
+| General | current app's windows: 修饰键 + § / ` | 开启，⌘ Command | `⌘\`` 只显示当前应用窗口 |
+| General | Delay activation for | 60 ms | 松开快捷键后延迟激活窗口 |
+| General | Show on Screen | Active Screen | Active Screen / Main Screen |
+| General | Include windows from other spaces | 关闭 | 对应旧版同项；默认只列当前 Space |
+| General | Include windows from other screens | 关闭 | 多显示器时只列当前屏幕窗口 |
+| General | Show full size previews on hover | 关闭 | 本版本未实现，控件保留为禁用状态 |
+| General | Use shift to cycle backwards | 开启 | 关闭后 Shift+Tab 不再反向 |
+| App Switcher | Show window previews / delays / auto activate | — | 本版本固定使用窗口预览条；旧版的延迟、自动激活、默认窗口项保留为禁用展示 |
+| Appearance | Thumbnail size | 176 pt | 120–240 pt，实时影响预览宽度 |
+| Appearance | Quality | Medium | Low / Medium / High，对应最大 320 / 480 / 720 像素宽 |
+| Appearance | Hide animation | None | None / Fade |
+| Appearance | Show HyperSwitch in | menu bar | 可显示在 Dock 和/或菜单栏 |
+| Appearance | Appearance | System Default | System / Dark / Light |
+| Appearance | Show large app icons | 关闭 | 放大无缩略图时的应用图标 |
+| About | Visit Homepage / Support / Restore Defaults | — | 版本、版权和恢复默认值；不包含 Sparkle 自动更新和匿名统计 |
+| 菜单栏 → Window Filters… | Excluded applications | 空 | bundle ID，一行一个；也接受逗号、分号或空格分隔 |
 
-设置保存在 `UserDefaults`（bundle ID `com.hyperswitch.ng`）。如需恢复默认值，先退出应用再执行：
+设置保存在 `UserDefaults`（bundle ID `com.hyperswitch.ng`）。如需恢复默认值，可在 About 页点 **Restore Defaults**，或退出应用后执行：
 
 ```bash
 defaults delete com.hyperswitch.ng
 ```
+
+原版还有若干依赖旧架构或 Sparkle 的项（后台自动更新、匿名统计、完整 App Switcher 模式、窗口筛选独立窗口等）；本版本没有伪装实现，未支持的项会在界面中标注或保留为禁用状态。
 
 ## 架构摘要
 
@@ -170,7 +186,7 @@ ThumbnailService：ScreenCaptureKit 异步抓取 → NSCache → 逐张回填
 
 ## 验证记录
 
-在本机 macOS 27.0.1（26A434）上构建与主要流程验证通过：连续 40 次 `⌘Tab` 切换、25 次显示/隐藏压力测试无崩溃；一次缩略图测试抓取 8/8 个窗口成功，修复 `SCStreamConfiguration` 后回归无崩溃。ad-hoc 重建可能改变代码哈希，TCC 可能需要重新授予辅助功能 / 屏幕录制权限。以上为本机验证，不构成对全部 macOS 27 环境的兼容性保证。
+在本机 macOS 27.0.1（26A434）上构建与主要流程验证通过：连续 30 次 `⌘Tab`、10 次 `⌘\`` 当前应用切换、15 次显示/隐藏压力测试无崩溃；内存稳定在约 55–60 MB；一次缩略图自测抓取 8/8 个窗口成功，修复 `SCStreamConfiguration` 后回归无崩溃。四页设置、Window Filters、深浅主题、缩略图尺寸和菜单栏/权限入口均已手动打开检查。ad-hoc 重建可能改变代码哈希，TCC 可能需要重新授予辅助功能 / 屏幕录制权限。以上为本机验证，不构成对全部 macOS 27 环境的兼容性保证。
 
 ## 故障排查
 
@@ -232,16 +248,19 @@ open -n dist/HyperSwitch.app --args --ui-test
 
 ## 已知限制
 
-- 默认只显示当前可见窗口；最小化、其他 Space 的窗口需在设置中开启 “Show windows on other Spaces and minimized windows”（与旧版默认不显示最小化窗口一致）。
+- 默认只显示当前屏幕、当前 Space 的可见窗口；最小化、其他 Space、其他屏幕的窗口需在 General 设置中开启对应选项。
 - 单行条一次通常只显示约 7 个窗口，更多窗口靠滚动而非分页；没有网格视图、页码或可见搜索框；输入搜索只跳到第一个匹配，不显示过滤列表。
-- 通过 `⌘Tab` 打开时，松开 `⌘` 会立即提交；要安静输入搜索，请改用菜单栏 **Show Switcher** 或 `hyperswitch-ng://show`。
+- 通过 `⌘Tab` 打开时，松开 `⌘` 会立即提交；要安静输入搜索，也可改用菜单栏 **Show Switcher** 或 `hyperswitch-ng://show`。
 - Secure Input 开启时事件 tap 收不到按键，macOS 可能回退到原生 `⌘Tab`；应用有意保留系统快捷键，不提供 Carbon 热键兜底。
 - 并非所有窗口都能被 ScreenCaptureKit 捕获；不可捕获时只显示应用图标占位。
 - 受 Accessibility 限制，其他 Space / Stage Manager off-stage 的窗口可能只能激活所属应用，无法精确切到窗口。
 - 使用 ad-hoc 签名，每次 `./build.sh` 重新构建后可能需要重新授予辅助功能 / 屏幕录制权限。
-- 首次启动必须手动授权；没有自动更新和公证分发。
-- 固定使用 `⌘Tab`，不提供自定义全局快捷键，也没有关闭系统 `⌘Tab` 的开关。
-- 切换器一次只在一个屏幕上显示（鼠标所在屏幕），不会同时在多屏铺开。
+- 首次启动必须手动授权；没有自动更新、Sparkle 更新源、匿名统计和公证分发。
+- 全局窗口快捷键的修饰键可选，但键固定为 Tab；当前应用快捷键固定为 `§ / \``，没有任意键录制。
+- 原版 App Switcher 页的延迟激活、无窗口应用默认窗口、自动激活当前应用、App Switcher 图标模式等旧架构行为未实现，界面中保留为禁用项。
+- “Show full size previews on hover”、背景颜色和模糊背景未实现；Appearance 页对背景相关项给出了说明。
+- 切换器一次只在一个屏幕上显示（鼠标/主屏，可在 General 选择），不会同时在多屏铺开。
+- 面板设置了 `sharingType = .none`，默认不会出现在系统截图/屏幕共享画面中；`--ui-test` 通过视图渲染生成面板截图。
 - 仓库当前没有 XCTest target；提供 `--self-test` / `--ui-test` 诊断模式，验证仍以手动运行和日志为主。
 
 ## 与旧版 HyperSwitch 的关系

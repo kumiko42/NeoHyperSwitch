@@ -29,12 +29,14 @@ final class SwitcherView: NSView {
     private var lastHoveredIndex = -1
 
     // Geometry tuned to match the original 0.3.x switcher at a 1470-point
-    // wide display: seven 180-point items fit inside a ~1364-point bar.
-    private let itemWidth: CGFloat = 176
+    // wide display: seven items fit inside a ~1376-point bar.
+    private var itemWidth: CGFloat = 176
     private let itemGap: CGFloat = 14
     private let barPaddingX: CGFloat = 30
     private let barPaddingY: CGFloat = 24
-    private let itemHeight: CGFloat = 156
+    private var itemHeight: CGFloat { itemWidth * 0.886 }
+    var largeAppIcons = false
+    private var isDarkTheme = true
 
     override var isFlipped: Bool { true }
 
@@ -132,7 +134,7 @@ final class SwitcherView: NSView {
         if !hoverSelectionEnabled {
             let dx = screenPointer.x - hoverGateLocation.x
             let dy = screenPointer.y - hoverGateLocation.y
-            guard dx * dx + dy * dy > 9 else { return }
+            guard dx * dx + dy * dy > 256 else { return }
             hoverSelectionEnabled = true
         }
 
@@ -162,6 +164,48 @@ final class SwitcherView: NSView {
         selectedIndex = max(0, min(index, windows.count - 1))
         needsLayout = true
         layoutSubtreeIfNeeded()
+    }
+
+    /// Keyboard navigation must not be immediately overridden by a stationary
+    /// pointer. Re-arm the hover gate so only a real mouse movement can take
+    /// selection back.
+    func selectFromKeyboard(index: Int) {
+        hoverGateLocation = NSEvent.mouseLocation
+        hoverSelectionEnabled = false
+        lastPointerLocation = NSPoint(x: -1_000_000, y: -1_000_000)
+        lastHoveredIndex = -1
+        select(index: index)
+    }
+
+    func setItemWidth(_ width: CGFloat) {
+        let clamped = min(240, max(120, width))
+        guard abs(clamped - itemWidth) > 0.5 else { return }
+        itemWidth = clamped
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+    }
+
+    func setTheme(_ theme: AppearanceTheme) {
+        let dark: Bool
+        switch theme {
+        case .dark:
+            dark = true
+        case .light:
+            dark = false
+        case .system:
+            let match = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
+            dark = match == .darkAqua
+        }
+        isDarkTheme = dark
+        bar.layer?.backgroundColor = dark
+            ? NSColor(calibratedWhite: 0.09, alpha: 0.93).cgColor
+            : NSColor(calibratedWhite: 0.93, alpha: 0.92).cgColor
+        bar.layer?.borderColor = dark
+            ? NSColor.white.withAlphaComponent(0.03).cgColor
+            : NSColor.black.withAlphaComponent(0.08).cgColor
+        for card in cards {
+            card.applyTheme(isDark: dark)
+        }
     }
 
     func setImage(_ image: NSImage, for windowID: CGWindowID) {
@@ -228,6 +272,8 @@ final class SwitcherView: NSView {
             }
 
             card.isHidden = false
+            card.largeAppIcons = largeAppIcons
+            card.applyTheme(isDark: isDarkTheme)
             card.frame = NSRect(
                 x: barPaddingX + CGFloat(slot) * (itemWidth + itemGap),
                 y: barPaddingY,
@@ -271,6 +317,7 @@ final class SwitcherView: NSView {
         let count = windows.count
         let newIndex = ((selectedIndex + direction) % count + count) % count
         onSelect?(newIndex)
+        selectFromKeyboard(index: newIndex)
     }
 }
 

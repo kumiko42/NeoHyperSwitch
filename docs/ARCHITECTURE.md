@@ -56,45 +56,44 @@ CGEventTap（独立线程）
 
 ## 2. 打开与枚举：SwitcherController + WindowEnumerator
 
-`SwitcherController` 是 `@MainActor` 类，持有面板、视图、缩略图服务、应用顺序和图标缓存。`show(backwards:commitOnCommandRelease:)` 的顺序：
+`SwitcherController` 是 `@MainActor` 类，持有面板、视图、缩略图服务、应用顺序和图标缓存。`show(backwards:currentAppOnly:commitOnCommandRelease:)` 的顺序：
 
-1. 读取离屏窗口设置和排除列表，同步调用 `WindowEnumerator.snapshot(...)`。
-2. 空列表 beep 并返回；否则保存窗口数组，默认选中第 2 个（`selectedIndex = 1`），反向打开选最后一个，只有一个窗口选 0。
+1. 根据设置选择屏幕（Active/Main），并把 `NSScreen` 的 Cocoa frame 转成 Quartz 坐标；同步调用 `WindowEnumerator.snapshot(...)`。
+2. `currentAppOnly` 时只保留前台应用 PID 的窗口；空列表 beep 并返回；否则保存窗口数组，默认选中第 2 个（`selectedIndex = 1`），反向打开选最后一个，只有一个窗口选 0。
 3. 从 `ThumbnailService.cachedImage(for:)` 取出缓存放进 `images`。
-4. 选择鼠标所在屏幕，显示面板，调用 `view.beginSession()` 并更新横向条。
-5. 设置质量对应的最大像素宽，调用 `thumbnailService.prepare(windows:)` 异步补齐。
+4. 显示面板，调用 `view.beginSession()`，应用缩略图尺寸、主题和大图标设置，再更新横向条。
+5. 设置 backing scale、质量对应的最大像素宽，调用 `thumbnailService.beginInteractiveSession(windows:)` 优先补齐可见窗口。
 
 `WindowEnumerator.snapshot` 的过滤与排序：
 
 - 默认使用 `[.optionOnScreenOnly, .excludeDesktopElements]`；开启离屏窗口时改用 `[.optionAll, .excludeDesktopElements]`。
+- `includeOtherScreens == false` 时按当前屏幕的 Quartz frame 过滤窗口；`screenFrame` 由控制器转换后传入。
 - 按 PID 懒加载 `NSRunningApplication`，丢弃自身进程、已终止或 activationPolicy 为 `.prohibited` 的应用，以及用户/内置排除列表中的 bundle ID。
 - 丢弃 layer 非 0、alpha ≤ 0.01、宽 < 60 或高 < 40、宽高 ≥ 12000 的窗口；默认再丢弃 `kCGWindowIsOnscreen == false` 的窗口。
 - 前台 PID 取自 `NSWorkspace.frontmostApplication`；若前台是本应用（accessory 测试），回退到窗口列表第一个窗口的 PID。
-- 应用顺序由 `AppOrderTracker` 决定：当前前台应用第一，持久化的 bundle-ID MRU 随后（上一个应用通常是第二），最后是其余有窗口的 PID。
+- 应用顺序由 `AppOrderTracker` 决定：当前前台应用第一，运行中 PID 历史随后，再使用持久化的 bundle-ID MRU，最后是其余有窗口的 PID。
 - 同一应用内，屏幕上的窗口在前，其次按 `CGWindowList` 原始顺序；`zIndex` 是原始枚举下标。打开路径不做 AX 焦点窗口查询。
 
 `AppOrderTracker` 监听 `NSWorkspace.didActivateApplicationNotification`，用 bundle ID 维护最多 64 个应用的 MRU，并写入 `UserDefaults` 的 `appOrderBundleIDs`；`reset()` 清空持久化顺序。这样重启后仍保持“当前前台第一、上一个应用第二”的顺序。
 
 ## 3. 界面：紧凑横向条
 
-`SwitcherPanel` 是无边框非激活 `NSPanel`：`.borderless + .nonactivatingPanel`，`canBecomeKey` / `canBecomeMain` 为 `false`；层级 `.popUpMenu`，加入所有 Space 并支持全屏辅助窗口；透明、无系统阴影；直接设置 `alphaValue = 1`，不使用 `NSAnimationContext`，避免 accessory app 的后台 animator 把面板留在 alpha 0。它不再设置 `sharingType = .none`，因此其他截图流程可以捕获面板。
+`SwitcherPanel` 是无边框非激活 `NSPanel`：`.borderless + .nonactivatingPanel`，`canBecomeKey` / `canBecomeMain` 为 `false`；层级 `.popUpMenu`，加入所有 Space 并支持全屏辅助窗口；透明、无系统阴影；直接设置 `alphaValue = 1`，不使用 `NSAnimationContext`，避免 accessory app 的后台 animator 把面板留在 alpha 0。它设置 `sharingType = .none`，因此默认不会出现在系统截图/屏幕共享画面中；`--ui-test` 通过视图渲染生成面板截图。隐藏动画可选 None / Fade，Fade 带 0.2 秒兜底 orderOut。
 
-`SwitcherView` 是全屏透明点击层，条外点击取消；没有全屏压暗，也没有搜索框、页脚或页码。横条位于屏幕水平中央，垂直位置约在屏幕高度的 58%（`midY + 74`，带边界钳制）：
+`SwitcherView` 是全屏透明点击层，条外点击取消；没有全屏压暗，也没有搜索框、页脚或页码。横条位于屏幕水平中央，垂直位置约在屏幕高度的 58%（`midY - barHeight/2 + 74`，带边界钳制）：
 
-- 卡片固定 176pt 宽、156pt 高，间距 14pt，横条内边距 30pt / 24pt；1470pt 屏幕通常显示 7 个。
-- 可见数量由屏幕宽度计算；选中项移出可视范围时调整 `visibleStart`，整行水平滚动，不分页。`pageStep` 等于当前可见数量。
-- 横条背景为白色 0.09、alpha 0.93 的圆角矩形；选中项是浅灰圆角背景，预览带 1px 浅色边框，标题 semibold 白色；未选中标题 regular 白色。
-- 卡片只包含预览和居中的标题，标题为空时使用 `WindowInfo.displayTitle`（回退应用名）；没有应用图标/应用名行。缩略图未到时，预览区域显示应用图标占位。
-- hover 使用 40ms `Timer` 轮询全局指针位置，并设置移动阈值；指针移动超过阈值后才启用 hover 选中，避免面板打开时静止指针抢走键盘初始选择。鼠标点击仍由卡片直接激活；滚轮改变选择。
+- 卡片默认 176pt 宽、约 156pt 高，间距 14pt，横条内边距 30pt / 24pt；1470pt 屏幕通常显示 7 个。缩略图尺寸设置可在 120–240pt 之间调整卡片宽度。
+- 可见数量由屏幕宽度计算；选中项移出可视范围时调整 `visibleStart`，整行水平滚动，不分页；滚轮也改变选择并重置 hover gate。`pageStep` 等于当前可见数量。
+- 横条和选中样式支持 System / Dark / Light 主题；深色主题为白色 0.09、alpha 0.93 的圆角矩形，选中项浅灰圆角背景，预览 1px 浅色边框，标题 semibold。浅色主题使用对应的浅色背景和深色标题。
+- 卡片只包含预览和居中的标题，标题为空时使用 `WindowInfo.displayTitle`（回退应用名）；没有应用图标/应用名行。缩略图未到时，预览区域显示应用图标占位，可切换大图标；长标题有 tooltip。
+- hover 使用 40ms `Timer` 轮询全局指针位置，移动阈值 16pt；键盘/滚轮导航会重置 hover gate，避免静止指针或 1px 抖动抢走键盘选择。鼠标点击仍由卡片直接激活。
 
 键盘处理在 `SwitcherController.handleKeyDown`：
 
-- 带 Command：只处理 `Tab`（前后移动）和 `Esc`（取消），其余组合键吞掉。
-- 不带 Command：`Esc` 取消，`Return` / 小键盘 Enter 提交，`Tab` 前后移动，`←` / `→` 移动一个卡片，`↑` / `↓` 移动 `pageStep` 个卡片，Delete 删除搜索字符。
+- 带 Command：处理 `Tab`（前后移动）、`Esc`（取消），其他可打印字符也进入静默搜索；Control/Option 组合不搜索。
+- 不带 Command：`Esc` 取消，`Return` / 小键盘 Enter 提交，`Tab` 前后移动（是否接受 Shift 反向由设置决定），`←` / `→` 移动一个卡片，`↑` / `↓` 移动 `pageStep` 个卡片，Delete 删除搜索字符。
 - 输入字符追加到最多 64 个字符的 `searchBuffer`，并静默跳到第一个匹配窗口（标题、应用名、bundle ID）；没有可见输入框，也没有过滤后的列表。
-- `commitOnCommandRelease` 只在 `⌘Tab` 打开时为 true；这种模式下松开 ⌘ 就提交，所以安静输入搜索主要通过 `showProgrammatically()`（菜单栏或 URL）打开面板。
-
-`commit(index:)` 先关闭面板、记录应用顺序，再在下一个 main runloop 调用 `WindowActivator.activate`，让面板先离开屏幕。
+- `commitOnCommandRelease` 只在快捷键打开时为 true；这种模式下松开 Command 就提交。`commit` 会按设置延迟 0–1000ms（默认 60ms）再调用 `WindowActivator.activate`。
 
 ## 4. 缩略图流水线：ThumbnailService
 
@@ -103,20 +102,21 @@ CGEventTap（独立线程）
 缓存与内容列表：
 
 - `NSCache<NSNumber, CachedThumbnail>` 最多 80 张、总成本 80 MB；单张成本按 `width * height * 4` 计算，同一窗口 1 秒内不重复抓取。
-- `SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: false)` 获取内容列表，缓存 2 秒。
+- `SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: false)` 获取内容列表，缓存 2 秒；如果待抓窗口不在列表里，会以 1 秒冷却强制刷新，避免新窗口永远停在应用图标占位。
 - 内容请求带 generation UUID 和 6 秒超时；超时只清除 in-flight 标记，让后续请求可以重新开始，generation 防止旧请求覆盖新一次请求的结果。
 - 内容请求失败时根据错误文本判断权限问题，是则设置 `permissionDenied` 并通知 UI，避免无意义重试。
+- `backingScale` 由主线程在打开/预热时传入，状态队列不再访问 `NSScreen`。
 
 抓取调度：
 
-1. `prepare(windows:)` 先检查 `CGPreflightScreenCaptureAccess()`，无权限直接标记；有权限时把屏幕上的窗口排在队列前面。
-2. `enqueueLocked` 跳过 `sharingState == 0`、宽或高小于 20、离屏且宽 < 120 或高 < 80、已在队列或正在抓取的窗口；ScreenCaptureKit 尚未列出的窗口等内容列表返回后重新入队。
+1. `prepare(windows:)` 用于后台预热；`beginInteractiveSession(windows:)` 用于用户打开面板，会清空旧 pending 并优先屏幕上的窗口。
+2. `enqueueLocked` 跳过 `sharingState == 0`、宽或高小于 20、离屏且宽 < 120 或高 < 80、已在队列或正在抓取的窗口；ScreenCaptureKit 尚未列出的窗口会触发受冷却限制的内容列表刷新。
 3. `pumpLocked` 在 `activeCaptures < 4` 时取 pending，为每个请求分配 token；屏幕上的窗口 5 秒、离屏窗口 2 秒超时。
-4. 用 `SCScreenshotManager.captureImage` 抓图；宽度取质量上限和 `max(320, 窗口宽 × 最大屏幕缩放)` 的较小值，高度按宽高比；关闭光标和阴影，像素格式 BGRA。
-5. 回调进入状态队列，`finishCaptureLocked` 先校验 token；超时只保留槽位并记录，迟到回调仍可填入结果，且只有当前 token 能释放槽位。
+4. 用 `SCScreenshotManager.captureImage` 抓图；宽度取质量上限和 `max(320, 窗口宽 × backingScale)` 的较小值，高度按宽高比；关闭光标和阴影，像素格式 BGRA。
+5. 回调进入状态队列，`finishCaptureLocked` 先校验 token；超时先保留槽位，10 秒后仍无回调才释放槽位并重新调度，迟到回调由 token 丢弃。
 6. 成功且不是离屏近空白帧时写入缓存并回调；离屏近空白帧丢弃并显示应用图标占位；失败只记录日志，权限错误则停止队列。
 
-`resetAfterPermissionChange()` 清空内容列表、缓存、pending、in-flight 和 token。修改缩略图质量会清空缓存，因为像素尺寸变了。
+`resetAfterPermissionChange()` 递增 context generation，清空内容列表、缓存、pending、in-flight、token 和超时计数。修改缩略图质量或尺寸会清空缓存，因为像素尺寸变了。
 
 ## 5. 激活：WindowActivator
 
@@ -159,9 +159,9 @@ CGEventTap（独立线程）
 | --- | --- |
 | `main.swift` | 创建 `NSApplication`、`AppDelegate`，设置 `.accessory` 后启动 |
 | `AppDelegate.swift` | 装配服务、事件 tap、菜单栏、窗口、URL、登录项、诊断分流 |
-| `AppSettings.swift` | `UserDefaults` 设置、缩略图质量、默认值 |
+| `AppSettings.swift` | `UserDefaults` 设置、快捷键/屏幕/主题/缩略图默认值、恢复默认 |
 | `Models/WindowInfo.swift` | `WindowInfo`（含标题回退）和 `KeyEventData` |
-| `Services/HotKeyTap.swift` | CGEventTap 创建、线程、事件转换、权限撤销检测 |
+| `Services/HotKeyTap.swift` | CGEventTap 创建、可配置全局快捷键、线程、事件转换、opening 队列、权限撤销检测 |
 | `Services/WindowEnumerator.swift` | CGWindowList 快照、过滤、MRU 排序，不调用 AX |
 | `Services/ThumbnailService.swift` | SCK 抓图、屏幕优先、并发、缓存、5/2 秒超时 |
 | `Services/WindowActivator.swift` | 按需 AX 匹配、取消最小化、提升/聚焦窗口 |
@@ -175,7 +175,8 @@ CGEventTap（独立线程）
 | `UI/SwitcherView.swift` | 紧凑横条、可见窗口滚动、40ms 悬停计时器 |
 | `UI/WindowCardView.swift` | 预览 + 居中标题、选中样式、应用图标占位 |
 | `UI/StatusBarController.swift` | 菜单栏、权限状态、登录项、重置入口 |
-| `UI/PreferencesWindowController.swift` | 设置窗口 |
+| `UI/PreferencesWindowController.swift` | 四页设置：General / App Switcher / Appearance / About |
+| `UI/WindowFiltersWindowController.swift` | 排除应用 bundle ID 的编辑窗口 |
 | `UI/OnboardingWindowController.swift` | 权限引导、Recheck、Relaunch |
 | `Resources/Info.plist`（仓库根目录） | bundle ID、LSUIElement、图标、URL scheme、版本 |
 | `Scripts/make-icon.swift`（仓库根目录） | 生成 `Resources/HyperSwitch.icns` |

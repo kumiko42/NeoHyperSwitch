@@ -42,10 +42,11 @@
 - 鼠标悬停用 40ms 指针轮询和移动阈值选中，滚轮切换选择，点击卡片激活；点击条外区域取消。
 - 默认只显示当前可见窗口；最小化、其他 Space 的窗口需在设置中开启离屏窗口（与旧版默认不显示最小化窗口一致）。
 - 应用 MRU 按 bundle ID 持久化到 `UserDefaults`；当前前台应用第一，上一个应用第二。
-- 面板使用非激活 `NSPanel`，直接设置 alpha，不依赖后台 app 的 `NSAnimationContext`；不再设置 `sharingType = .none`，可被截图捕获。
-- 设置：包含离屏窗口、缩略图质量（低 640 / 中 960 / 高 1280 像素宽）、排除 bundle ID、登录时启动、重置应用顺序。
+- 面板使用非激活 `NSPanel`，直接设置 alpha，不依赖后台 app 的 `NSAnimationContext`；`sharingType = .none`，默认不会出现在系统截图/屏幕共享中。
+- 四页设置窗口（General / App Switcher / Appearance / About）：登录启动、all-windows 开关与修饰键、当前应用窗口快捷键、激活延迟、屏幕/Space/多屏过滤、Shift 反向、缩略图尺寸/质量、隐藏动画、Dock/菜单栏显示、主题、大图标和恢复默认。
+- 菜单栏 → Window Filters… 编辑排除应用的 bundle ID。
 - 菜单栏状态项、权限状态与警告图标、Setup 引导窗口、Preferences 窗口。
-- URL 命令：`hyperswitch-ng://show`、`hide`、`snapshot`、`preferences`、`setup`。
+- URL 命令：`hyperswitch-ng://show`、`hide`、`snapshot`、`preferences`、`filters`、`setup`。
 - 诊断模式：`--self-test` 输出窗口/缩略图报告，`--ui-test` 输出面板截图。
 - 图标生成脚本：`Scripts/make-icon.swift` 生成 `Resources/HyperSwitch.icns`。
 - OSLog 与滚动文件日志（`~/Library/Logs/HyperSwitch/HyperSwitch.log`）。
@@ -57,14 +58,15 @@
 
 ### 已知限制
 
-- 默认只显示当前可见窗口；最小化、其他 Space 的窗口需在设置中开启离屏窗口（与旧版默认不显示最小化窗口一致）。
+- 默认只显示当前屏幕、当前 Space 的窗口；最小化、其他 Space、其他屏幕的窗口需在 General 设置中开启对应选项。
 - 单行条通常只显示约 7 个窗口，更多窗口靠滚动而非分页；没有网格视图、页码或可见搜索框。
 - 输入搜索只跳到第一个匹配，不显示过滤列表。
-- 通过 `⌘Tab` 打开时，松开 `⌘` 会立即提交；要安静输入搜索，请改用菜单栏或 `hyperswitch-ng://show` 打开。
+- 通过 `⌘Tab` 打开时，松开 `⌘` 会立即提交；要安静输入搜索，也可改用菜单栏或 `hyperswitch-ng://show` 打开。
 - Secure Input 开启时事件 tap 收不到按键，macOS 可能回退到原生 `⌘Tab`；应用不关闭系统快捷键，也没有 Carbon 热键兜底。
 - 并非所有窗口都能被 ScreenCaptureKit 共享，只能显示应用图标占位。
 - 受 Accessibility 限制，其他 Space / Stage Manager off-stage 的窗口可能只能激活所属应用，无法精确切到窗口。
 - ad-hoc 重新构建后 TCC 可能要求重新授权辅助功能 / 屏幕录制。
 - 首次启动需要手动在系统设置中授权。
-- 当前固定使用 ⌘Tab，不提供自定义全局快捷键，也没有关闭系统 ⌘Tab 的开关。
+- 全局窗口快捷键的修饰键可选，但键固定为 Tab；当前应用快捷键固定为 `§ / \``。
+- 原版 App Switcher 页的延迟激活、图标模式、默认窗口、自动激活，以及全尺寸 hover 预览、背景颜色/模糊、Sparkle 更新和匿名统计未实现，界面中保留为禁用或说明状态。
 - 一个切换器实例一次只在一个屏幕上显示。

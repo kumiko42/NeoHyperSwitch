@@ -6,6 +6,9 @@ final class WindowCardView: NSView {
 
     private(set) var index: Int = -1
     private(set) var windowID: CGWindowID = 0
+    var largeAppIcons = false
+    private var isDarkTheme = true
+    private var isSelected = false
 
     private let thumbnailBackground = NSView()
     private let thumbnailView = NSImageView()
@@ -64,6 +67,8 @@ final class WindowCardView: NSView {
         self.index = index
         self.windowID = window.id
         titleLabel.stringValue = window.displayTitle
+        titleLabel.toolTip = "\(window.appName)\n\(window.displayTitle)"
+        toolTip = titleLabel.toolTip
         setThumbnail(image, appIcon: appIconImage)
         setSelected(selected)
     }
@@ -84,18 +89,32 @@ final class WindowCardView: NSView {
     }
 
     func setSelected(_ selected: Bool) {
+        isSelected = selected
         layer?.backgroundColor = selected
-            ? NSColor(calibratedWhite: 1, alpha: 0.19).cgColor
+            ? (isDarkTheme
+                ? NSColor(calibratedWhite: 1, alpha: 0.19).cgColor
+                : NSColor(calibratedWhite: 0, alpha: 0.14).cgColor)
             : NSColor.clear.cgColor
         thumbnailBackground.layer?.borderWidth = selected ? 1 : 0
-        thumbnailBackground.layer?.borderColor = NSColor.white.withAlphaComponent(0.58).cgColor
+        thumbnailBackground.layer?.borderColor = isDarkTheme
+            ? NSColor.white.withAlphaComponent(0.58).cgColor
+            : NSColor.black.withAlphaComponent(0.35).cgColor
         titleLabel.font = .systemFont(
             ofSize: 14,
             weight: selected ? .semibold : .regular
         )
-        titleLabel.textColor = selected
-            ? .white
-            : NSColor.white.withAlphaComponent(0.92)
+        titleLabel.textColor = isDarkTheme
+            ? (selected ? .white : NSColor.white.withAlphaComponent(0.92))
+            : (selected ? .black : NSColor.black.withAlphaComponent(0.82))
+    }
+
+    func applyTheme(isDark: Bool) {
+        isDarkTheme = isDark
+        thumbnailBackground.layer?.backgroundColor = isDark
+            ? NSColor(calibratedWhite: 0.04, alpha: 1).cgColor
+            : NSColor(calibratedWhite: 0.88, alpha: 1).cgColor
+        setSelected(isSelected)
+        needsLayout = true
     }
 
     override func layout() {
@@ -112,8 +131,8 @@ final class WindowCardView: NSView {
         )
         thumbnailView.frame = thumbnailBackground.bounds
         placeholderIcon.frame = thumbnailBackground.bounds.insetBy(
-            dx: max(0, thumbnailBackground.bounds.width * 0.34),
-            dy: max(0, thumbnailBackground.bounds.height * 0.32)
+            dx: max(0, thumbnailBackground.bounds.width * (largeAppIcons ? 0.22 : 0.34)),
+            dy: max(0, thumbnailBackground.bounds.height * (largeAppIcons ? 0.20 : 0.32))
         )
 
         titleLabel.frame = NSRect(

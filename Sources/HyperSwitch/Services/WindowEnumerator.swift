@@ -21,6 +21,8 @@ enum WindowEnumerator {
 
     static func snapshot(
         includeOffscreen: Bool,
+        includeOtherScreens: Bool = true,
+        screenFrame: CGRect? = nil,
         excludedBundleIDs: Set<String>,
         appOrder: AppOrderTracker
     ) -> [WindowInfo] {
@@ -65,6 +67,9 @@ enum WindowEnumerator {
             guard windowID > 0 else { continue }
             guard bounds.width >= 60, bounds.height >= 40 else { continue }
             guard bounds.width < 12_000, bounds.height < 12_000 else { continue }
+            if !includeOtherScreens, let screenFrame, !bounds.intersects(screenFrame) {
+                continue
+            }
 
             guard let application = application(for: ownerPID) else { continue }
             guard !application.isTerminated else { continue }

@@ -8,6 +8,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     var onShowSwitcher: (() -> Void)?
     var onShowPreferences: (() -> Void)?
+    var onShowWindowFilters: (() -> Void)?
     var onShowSetup: (() -> Void)?
     var onRecheckPermissions: (() -> Void)?
     var onToggleLaunchAtLogin: ((Bool) -> Void)?
@@ -40,6 +41,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         button.toolTip = warning
             ? "HyperSwitch needs permissions"
             : "HyperSwitch"
+    }
+
+    func setVisible(_ visible: Bool) {
+        statusItem.isVisible = visible
     }
 
     func refresh() {
@@ -104,6 +109,14 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         )
         prefsItem.target = self
         menu.addItem(prefsItem)
+
+        let filtersItem = NSMenuItem(
+            title: "Window Filters…",
+            action: #selector(windowFiltersAction),
+            keyEquivalent: ""
+        )
+        filtersItem.target = self
+        menu.addItem(filtersItem)
 
         let loginItem = NSMenuItem(
             title: "Launch at Login",
@@ -178,6 +191,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     @objc private func preferencesAction() {
         onShowPreferences?()
+    }
+
+    @objc private func windowFiltersAction() {
+        onShowWindowFilters?()
     }
 
     @objc private func toggleLaunchAtLoginAction() {

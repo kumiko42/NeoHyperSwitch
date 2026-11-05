@@ -26,6 +26,7 @@ final class FileLogger: @unchecked Sendable {
     static let shared = FileLogger()
 
     private let queue = DispatchQueue(label: "com.hyperswitch.ng.file-log", qos: .utility)
+    private let crashLock = NSLock()
     private let fileURL: URL
     private let maxBytes = 1_024 * 1_024
 
@@ -65,18 +66,21 @@ final class FileLogger: @unchecked Sendable {
     }
 
     func writeCrash(_ message: String) {
-        queue.sync {
-            let timestamp = ISO8601DateFormatter().string(from: Date())
-            let line = "[\(timestamp)] CRASH \(message)\n"
-            guard let data = line.data(using: .utf8) else { return }
-            if !FileManager.default.fileExists(atPath: fileURL.path) {
-                FileManager.default.createFile(atPath: fileURL.path, contents: nil)
-            }
-            if let handle = try? FileHandle(forWritingTo: fileURL) {
-                defer { try? handle.close() }
-                _ = try? handle.seekToEnd()
-                try? handle.write(contentsOf: data)
-            }
+        // The crash path must not wait on the normal logging queue; if the
+        // crash happened while that queue was busy, queue.sync could deadlock.
+        crashLock.lock()
+        defer { crashLock.unlock() }
+
+        let timestamp = ISO8601DateFormatter().string(from: Date())
+        let line = "[\(timestamp)] CRASH \(message)\n"
+        guard let data = line.data(using: .utf8) else { return }
+        if !FileManager.default.fileExists(atPath: fileURL.path) {
+            FileManager.default.createFile(atPath: fileURL.path, contents: nil)
+        }
+        if let handle = try? FileHandle(forWritingTo: fileURL) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: data)
         }
     }
 }

@@ -44,8 +44,10 @@ final class ThumbnailService: @unchecked Sendable {
     private var activeCaptures = 0
     private var permissionDenied = false
     private var maxPixelWidth = 960
+    private var backingScale: CGFloat = 2
     private var captureErrorCount = 0
     private var timedOutCaptures = 0
+    private var lastForcedContentRefresh: TimeInterval = 0
     private let maxConcurrentCaptures = 4
     private let minRefreshInterval: TimeInterval = 1.0
 
@@ -59,6 +61,12 @@ final class ThumbnailService: @unchecked Sendable {
             guard let self, width != self.maxPixelWidth else { return }
             self.maxPixelWidth = width
             self.cache.removeAllObjects()
+        }
+    }
+
+    func setBackingScale(_ scale: CGFloat) {
+        stateQueue.async { [weak self] in
+            self?.backingScale = max(1, scale)
         }
     }
 
@@ -86,8 +94,6 @@ final class ThumbnailService: @unchecked Sendable {
         stateQueue.async { [weak self] in
             guard let self else { return }
             self.permissionDenied = false
-            self.requestedWindows = windows
-            self.ensureContentLocked(force: false)
             // Capture on-screen windows first. Off-screen/minimized windows
             // often fail or return a blank frame, so they must not occupy the
             // four capture slots ahead of windows the user can actually see.
@@ -95,6 +101,8 @@ final class ThumbnailService: @unchecked Sendable {
                 if lhs.isOnScreen != rhs.isOnScreen { return lhs.isOnScreen && !rhs.isOnScreen }
                 return lhs.zIndex < rhs.zIndex
             }
+            self.requestedWindows = ordered
+            self.ensureContentLocked(force: false)
             self.enqueueLocked(ordered)
             self.pumpLocked()
         }
@@ -115,7 +123,6 @@ final class ThumbnailService: @unchecked Sendable {
         stateQueue.async { [weak self] in
             guard let self else { return }
             self.permissionDenied = false
-            self.requestedWindows = windows
             self.pending.removeAll()
             self.pendingIDs.removeAll()
             self.ensureContentLocked(force: false)
@@ -123,6 +130,7 @@ final class ThumbnailService: @unchecked Sendable {
                 if lhs.isOnScreen != rhs.isOnScreen { return lhs.isOnScreen && !rhs.isOnScreen }
                 return lhs.zIndex < rhs.zIndex
             }
+            self.requestedWindows = ordered
             self.enqueueLocked(ordered)
             self.pumpLocked()
         }
@@ -139,6 +147,7 @@ final class ThumbnailService: @unchecked Sendable {
             self.cache.removeAllObjects()
             self.captureErrorCount = 0
             self.timedOutCaptures = 0
+            self.lastForcedContentRefresh = 0
             self.requestedWindows = []
             self.pending.removeAll()
             self.pendingIDs.removeAll()
@@ -220,6 +229,7 @@ final class ThumbnailService: @unchecked Sendable {
 
     private func enqueueLocked(_ windows: [WindowInfo]) {
         let now = Date()
+        var needsContentRefresh = false
         for window in windows {
             guard window.sharingState != 0 else { continue }
             guard window.frame.width >= 20, window.frame.height >= 20 else { continue }
@@ -238,14 +248,24 @@ final class ThumbnailService: @unchecked Sendable {
                 continue
             }
 
-            // If ScreenCaptureKit has not listed the window yet, keep it in
-            // pending. A completed content lookup will re-enqueue it.
+            // A new window can appear after the 2-second content cache was
+            // filled. Ask for a fresh ScreenCaptureKit content list instead of
+            // silently leaving that window on an app-icon placeholder forever.
             guard contentByWindowID[window.id] != nil else {
+                needsContentRefresh = true
                 pendingIDs.remove(window.id)
                 continue
             }
 
             pending.append(window)
+        }
+
+        if needsContentRefresh {
+            let uptime = ProcessInfo.processInfo.systemUptime
+            if uptime - lastForcedContentRefresh > 1.0 {
+                lastForcedContentRefresh = uptime
+                ensureContentLocked(force: true)
+            }
         }
     }
 
@@ -281,6 +301,18 @@ final class ThumbnailService: @unchecked Sendable {
                 self.timedOutCaptures += 1
                 if self.timedOutCaptures <= 4 {
                     Log.error("Capture timed out for window \(window.id); holding its slot")
+                }
+
+                // Do not hold a slot forever: after a longer grace period,
+                // release it and let the pipeline try again. Late callbacks
+                // are still rejected by the token check.
+                self.stateQueue.asyncAfter(deadline: .now() + 10.0) { [weak self] in
+                    guard let self, self.captureTokens[window.id] == token else { return }
+                    self.captureTokens.removeValue(forKey: window.id)
+                    self.inFlight.remove(window.id)
+                    self.activeCaptures = max(0, self.activeCaptures - 1)
+                    Log.error("Capture remained stuck for window \(window.id); released slot")
+                    self.pumpLocked()
                 }
             }
 
@@ -337,7 +369,7 @@ final class ThumbnailService: @unchecked Sendable {
 
     private func makeConfiguration(for window: SCWindow) -> SCStreamConfiguration {
         let configuration = SCStreamConfiguration()
-        let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
+        let scale = backingScale
         let sourceWidth = max(window.frame.width, 1)
         let sourceHeight = max(window.frame.height, 1)
         let targetWidth = min(

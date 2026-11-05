@@ -1,28 +1,64 @@
 import AppKit
+import ServiceManagement
 
 @MainActor
-final class PreferencesWindowController: NSWindowController, NSWindowDelegate, NSTextFieldDelegate {
-    private let includeOffscreen = NSButton(
-        checkboxWithTitle: "Show windows on other Spaces and minimized windows",
-        target: nil,
-        action: nil
-    )
-    private let qualityPopup = NSPopUpButton()
-    private let excludedField = NSTextField()
-    private let launchAtLogin = NSButton(
-        checkboxWithTitle: "Launch HyperSwitch at login",
-        target: nil,
-        action: nil
-    )
-    private let hintLabel = NSTextField(wrappingLabelWithString: "")
-    private let resetLabel = NSTextField(labelWithString: "")
+final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
+    private let tabView = NSTabView()
 
-    var onResetOrder: (() -> Void)?
-    var onToggleLaunchAtLogin: ((Bool) -> Void)?
+    // General
+    private let runInBackground = NSButton(
+        checkboxWithTitle: "Run HyperSwitch in the background",
+        target: nil,
+        action: nil
+    )
+    private let allWindowsEnabled = NSButton(
+        checkboxWithTitle: "all windows:",
+        target: nil,
+        action: nil
+    )
+    private let allModifiersPopup = NSPopUpButton()
+    private let currentAppEnabled = NSButton(
+        checkboxWithTitle: "current app's windows:",
+        target: nil,
+        action: nil
+    )
+    private let currentAppModifiersPopup = NSPopUpButton()
+    private let delayField = NSTextField(string: "60")
+    private let delayStepper = NSStepper()
+    private let screenPopup = NSPopUpButton()
+    private let includeSpaces = NSButton(
+        checkboxWithTitle: "Include windows from other spaces",
+        target: nil,
+        action: nil
+    )
+    private let includeScreens = NSButton(
+        checkboxWithTitle: "Include windows from other screens",
+        target: nil,
+        action: nil
+    )
+    private let shiftCyclesBackwards = NSButton(
+        checkboxWithTitle: "Use shift to cycle backwards",
+        target: nil,
+        action: nil
+    )
+
+    // Appearance
+    private let thumbnailSlider = NSSlider()
+    private let thumbnailValueLabel = NSTextField(labelWithString: "")
+    private let qualityPopup = NSPopUpButton()
+    private let hideAnimationPopup = NSPopUpButton()
+    private let showInDock = NSButton(checkboxWithTitle: "the Dock", target: nil, action: nil)
+    private let showInMenuBar = NSButton(checkboxWithTitle: "the menu bar", target: nil, action: nil)
+    private let themePopup = NSPopUpButton()
+    private let largeAppIcons = NSButton(checkboxWithTitle: "Show large app icons", target: nil, action: nil)
+
+    private let aboutVersion = NSTextField(labelWithString: "")
+
+    private var isLoading = false
 
     init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 390),
+            contentRect: NSRect(x: 0, y: 0, width: 650, height: 560),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -47,126 +83,509 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate, N
         window?.makeKeyAndOrderFront(nil)
     }
 
-    private func loadValues() {
-        let settings = AppSettings.shared
-        includeOffscreen.state = settings.includeOffscreenWindows ? .on : .off
-        qualityPopup.removeAllItems()
-        qualityPopup.addItems(withTitles: ThumbnailQuality.allCases.map(\.title))
-        qualityPopup.selectItem(at: settings.thumbnailQuality.rawValue)
-        excludedField.stringValue = settings.excludedBundleIDsText
-        launchAtLogin.state = AppDelegate.shared?.launchAtLogin == true ? .on : .off
-        resetLabel.stringValue = ""
-    }
+    // MARK: - Layout
 
     private func buildContent() {
         guard let contentView = window?.contentView else { return }
 
-        let title = NSTextField(labelWithString: "Behavior")
-        title.font = .systemFont(ofSize: 13, weight: .bold)
-        title.textColor = .secondaryLabelColor
+        tabView.translatesAutoresizingMaskIntoConstraints = false
+        tabView.tabViewType = .topTabsBezelBorder
+        contentView.addSubview(tabView)
 
-        includeOffscreen.target = self
-        includeOffscreen.action = #selector(includeOffscreenChanged)
-
-        let qualityLabel = NSTextField(labelWithString: "Thumbnail quality")
-        let qualityRow = NSStackView(views: [qualityLabel, qualityPopup])
-        qualityRow.orientation = .horizontal
-        qualityRow.alignment = .centerY
-        qualityRow.spacing = 12
-        qualityLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        qualityPopup.target = self
-        qualityPopup.action = #selector(qualityChanged)
-
-        let excludedTitle = NSTextField(labelWithString: "Excluded applications (bundle identifiers, one per line)")
-        excludedTitle.font = .systemFont(ofSize: 12, weight: .medium)
-        excludedField.placeholderString = "com.example.app"
-        excludedField.delegate = self
-        excludedField.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-
-        hintLabel.stringValue = "The switcher reads the window list directly from CoreGraphics, so opening it stays fast even when an app is busy. Thumbnails are captured asynchronously and cached."
-        hintLabel.font = .systemFont(ofSize: 11)
-        hintLabel.textColor = .secondaryLabelColor
-
-        launchAtLogin.target = self
-        launchAtLogin.action = #selector(launchAtLoginChanged)
-
-        let resetButton = NSButton(title: "Reset Application Order", target: self, action: #selector(resetOrder))
-        resetButton.bezelStyle = .rounded
-        resetLabel.font = .systemFont(ofSize: 11)
-        resetLabel.textColor = .systemGreen
-
-        let resetRow = NSStackView(views: [resetButton, resetLabel])
-        resetRow.orientation = .horizontal
-        resetRow.alignment = .centerY
-        resetRow.spacing = 10
+        addTab(title: "General", view: makeGeneralView())
+        addTab(title: "App Switcher", view: makeAppSwitcherView())
+        addTab(title: "Appearance", view: makeAppearanceView())
+        addTab(title: "About", view: makeAboutView())
 
         let doneButton = NSButton(title: "Done", target: self, action: #selector(done))
         doneButton.bezelStyle = .rounded
         doneButton.keyEquivalent = "\r"
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let buttonRow = NSStackView(views: [spacer, doneButton])
-        buttonRow.orientation = .horizontal
-        buttonRow.spacing = 8
+        doneButton.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(doneButton)
+
+        NSLayoutConstraint.activate([
+            tabView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 18),
+            tabView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -18),
+            tabView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 14),
+            tabView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -48),
+            doneButton.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -22),
+            doneButton.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -16)
+        ])
+    }
+
+    private func addTab(title: String, view: NSView) {
+        let item = NSTabViewItem(identifier: title)
+        item.label = title
+        item.view = view
+        tabView.addTabViewItem(item)
+    }
+
+    private func makeGeneralView() -> NSView {
+        runInBackground.target = self
+        runInBackground.action = #selector(runInBackgroundChanged)
+
+        let backgroundHint = NSTextField(
+            wrappingLabelWithString: "If enabled, HyperSwitch keeps running in the background and is automatically started when you log in."
+        )
+        backgroundHint.font = .systemFont(ofSize: 11)
+        backgroundHint.textColor = .secondaryLabelColor
+
+        let activationTitle = sectionLabel("Activate the window switcher for")
+
+        allModifiersPopup.addItems(withTitles: ["⌘ Command", "⌃ Control", "⌥ Option"])
+        allModifiersPopup.target = self
+        allModifiersPopup.action = #selector(generalChanged)
+        allWindowsEnabled.target = self
+        allWindowsEnabled.action = #selector(generalChanged)
+        let allRow = row(
+            leading: allWindowsEnabled,
+            trailing: NSStackView(views: [
+                allModifiersPopup,
+                NSTextField(labelWithString: "+ ⇥ (Tab)")
+            ])
+        )
+
+        currentAppEnabled.target = self
+        currentAppEnabled.action = #selector(generalChanged)
+        currentAppModifiersPopup.addItems(withTitles: ["⌘ Command", "⌃ Control", "⌥ Option"])
+        currentAppModifiersPopup.target = self
+        currentAppModifiersPopup.action = #selector(generalChanged)
+        let currentRow = row(
+            leading: currentAppEnabled,
+            trailing: NSStackView(views: [
+                currentAppModifiersPopup,
+                NSTextField(labelWithString: "+ § / `")
+            ])
+        )
+
+        delayField.alignment = .right
+        delayField.target = self
+        delayField.action = #selector(delayFieldChanged)
+        delayStepper.minValue = 0
+        delayStepper.maxValue = 1000
+        delayStepper.increment = 10
+        delayStepper.target = self
+        delayStepper.action = #selector(delayStepperChanged)
+        let delayRow = row(
+            leading: NSTextField(labelWithString: "Delay activation for"),
+            trailing: NSStackView(views: [
+                delayField,
+                delayStepper,
+                NSTextField(labelWithString: "ms")
+            ])
+        )
+
+        screenPopup.addItems(withTitles: ScreenChoice.allCases.map(\.title))
+        screenPopup.target = self
+        screenPopup.action = #selector(generalChanged)
+        let screenRow = row(
+            leading: NSTextField(labelWithString: "Show on Screen:"),
+            trailing: screenPopup
+        )
+
+        for button in [includeSpaces, includeScreens, shiftCyclesBackwards] {
+            button.target = self
+            button.action = #selector(generalChanged)
+        }
+
+        let fullPreview = NSButton(
+            checkboxWithTitle: "Show full size previews on hover",
+            target: nil,
+            action: nil
+        )
+        fullPreview.state = .off
+        fullPreview.isEnabled = false
+        fullPreview.toolTip = "Full-size hover preview is not implemented in this build."
 
         let stack = NSStackView(views: [
-            title,
-            includeOffscreen,
-            qualityRow,
-            excludedTitle,
-            excludedField,
-            hintLabel,
-            launchAtLogin,
-            resetRow,
-            buttonRow
+            runInBackground,
+            backgroundHint,
+            spacer(8),
+            activationTitle,
+            allRow,
+            currentRow,
+            delayRow,
+            screenRow,
+            spacer(8),
+            includeSpaces,
+            includeScreens,
+            fullPreview,
+            shiftCyclesBackwards
         ])
         stack.orientation = .vertical
         stack.alignment = .width
-        stack.spacing = 12
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(stack)
+        stack.spacing = 8
+        return padded(stack)
+    }
 
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 26),
-            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -26),
-            stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 22),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor, constant: -20),
-            excludedField.heightAnchor.constraint(equalToConstant: 64)
+    private func makeAppSwitcherView() -> NSView {
+        let previews = NSButton(
+            checkboxWithTitle: "Show window previews on the app switcher (⌘ + Tab)",
+            target: nil,
+            action: nil
+        )
+        previews.state = .on
+        previews.isEnabled = false
+
+        let hint = NSTextField(
+            wrappingLabelWithString: "Use the § / ` key or your arrow keys to switch windows. This build always uses the compact window-preview strip; legacy app-icon and delayed-activation modes are not used."
+        )
+        hint.font = .systemFont(ofSize: 11)
+        hint.textColor = .secondaryLabelColor
+
+        let firstDelay = disabledNumberRow("Delay activation for", value: "400", suffix: "ms on first activation")
+        let subsequentDelay = disabledNumberRow("", value: "300", suffix: "ms on subsequent activations")
+
+        let openDefault = NSButton(
+            checkboxWithTitle: "When activating an app without windows, try to open the default window",
+            target: nil,
+            action: nil
+        )
+        openDefault.state = .on
+        openDefault.isEnabled = false
+
+        let autoActivate = NSButton(
+            checkboxWithTitle: "Automatically activate the current app after",
+            target: nil,
+            action: nil
+        )
+        autoActivate.isEnabled = false
+        let autoDelay = NSTextField(labelWithString: "500 ms")
+        autoDelay.textColor = .secondaryLabelColor
+
+        let autoRow = row(leading: autoActivate, trailing: autoDelay)
+
+        let stack = NSStackView(views: [
+            previews,
+            hint,
+            spacer(8),
+            firstDelay,
+            subsequentDelay,
+            spacer(8),
+            openDefault,
+            autoRow
         ])
+        stack.orientation = .vertical
+        stack.alignment = .width
+        stack.spacing = 10
+        return padded(stack)
     }
 
-    @objc private func includeOffscreenChanged() {
-        AppSettings.shared.includeOffscreenWindows = includeOffscreen.state == .on
-    }
+    private func makeAppearanceView() -> NSView {
+        thumbnailSlider.minValue = 120
+        thumbnailSlider.maxValue = 240
+        thumbnailSlider.target = self
+        thumbnailSlider.action = #selector(thumbnailSizeChanged)
+        thumbnailSlider.isContinuous = true
+        thumbnailValueLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        thumbnailValueLabel.textColor = .secondaryLabelColor
+        let sizeRow = row(
+            leading: NSTextField(labelWithString: "Thumbnail size:"),
+            trailing: NSStackView(views: [
+                NSTextField(labelWithString: "Small"),
+                thumbnailSlider,
+                NSTextField(labelWithString: "Large"),
+                thumbnailValueLabel
+            ])
+        )
 
-    @objc private func qualityChanged() {
-        let quality = ThumbnailQuality(rawValue: qualityPopup.indexOfSelectedItem) ?? .medium
-        AppSettings.shared.thumbnailQuality = quality
-    }
+        qualityPopup.addItems(withTitles: ThumbnailQuality.allCases.map(\.title))
+        qualityPopup.target = self
+        qualityPopup.action = #selector(appearanceChanged)
+        let qualityRow = row(
+            leading: NSTextField(labelWithString: "Quality:"),
+            trailing: qualityPopup
+        )
 
-    @objc private func launchAtLoginChanged() {
-        let enabled = launchAtLogin.state == .on
-        onToggleLaunchAtLogin?(enabled)
-        DispatchQueue.main.async { [weak self] in
-            self?.launchAtLogin.state = AppDelegate.shared?.launchAtLogin == true ? .on : .off
+        hideAnimationPopup.addItems(withTitles: HideAnimation.allCases.map(\.title))
+        hideAnimationPopup.target = self
+        hideAnimationPopup.action = #selector(appearanceChanged)
+        let hideRow = row(
+            leading: NSTextField(labelWithString: "Hide animation:"),
+            trailing: hideAnimationPopup
+        )
+
+        for button in [showInDock, showInMenuBar, largeAppIcons] {
+            button.target = self
+            button.action = #selector(appearanceChanged)
         }
+        let dockRow = row(
+            leading: NSTextField(labelWithString: "Show HyperSwitch in"),
+            trailing: NSStackView(views: [showInDock, showInMenuBar])
+        )
+
+        themePopup.addItems(withTitles: AppearanceTheme.allCases.map(\.title))
+        themePopup.target = self
+        themePopup.action = #selector(appearanceChanged)
+        let themeRow = row(
+            leading: NSTextField(labelWithString: "Appearance:"),
+            trailing: themePopup
+        )
+
+        let note = NSTextField(
+            wrappingLabelWithString: "The legacy background-color and blur controls are not part of this build; the strip uses a tuned translucent dark/light background."
+        )
+        note.font = .systemFont(ofSize: 11)
+        note.textColor = .secondaryLabelColor
+
+        let stack = NSStackView(views: [
+            sizeRow,
+            qualityRow,
+            hideRow,
+            spacer(8),
+            dockRow,
+            themeRow,
+            largeAppIcons,
+            note
+        ])
+        stack.orientation = .vertical
+        stack.alignment = .width
+        stack.spacing = 10
+        return padded(stack)
     }
 
-    @objc private func resetOrder() {
-        onResetOrder?()
-        resetLabel.stringValue = "Reset."
+    private func makeAboutView() -> NSView {
+        let icon = NSImageView()
+        icon.image = NSImage(
+            systemSymbolName: "rectangle.on.rectangle",
+            accessibilityDescription: "HyperSwitch"
+        )
+        icon.contentTintColor = .controlAccentColor
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.widthAnchor.constraint(equalToConstant: 64).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 64).isActive = true
+
+        let title = NSTextField(labelWithString: "HyperSwitch")
+        title.font = .systemFont(ofSize: 22, weight: .bold)
+
+        aboutVersion.font = .systemFont(ofSize: 12)
+        aboutVersion.textColor = .secondaryLabelColor
+
+        let copyright = NSTextField(labelWithString: "© 2024 Christian Baumgart · Independent reimplementation")
+        copyright.font = .systemFont(ofSize: 11)
+        copyright.textColor = .secondaryLabelColor
+
+        let description = NSTextField(
+            wrappingLabelWithString: "A maintained, independent HyperSwitch reimplementation for macOS 14 and later. The original HyperSwitch was created by Christian Baumgart. This build is MIT-licensed and does not include the original source code."
+        )
+        description.font = .systemFont(ofSize: 12)
+        description.textColor = .secondaryLabelColor
+
+        let homepage = NSButton(title: "Visit Homepage", target: self, action: #selector(openHomepage))
+        let support = NSButton(title: "Support", target: self, action: #selector(openSupport))
+        let restore = NSButton(title: "Restore Defaults", target: self, action: #selector(restoreDefaults))
+        for button in [homepage, support, restore] {
+            button.bezelStyle = .rounded
+        }
+
+        let buttonRow = NSStackView(views: [homepage, support, spacer(1), restore])
+        buttonRow.orientation = .horizontal
+        buttonRow.spacing = 10
+
+        let updateNote = NSTextField(
+            wrappingLabelWithString: "Automatic update checks and anonymous usage statistics are not included in this local build."
+        )
+        updateNote.font = .systemFont(ofSize: 11)
+        updateNote.textColor = .tertiaryLabelColor
+
+        let header = NSStackView(views: [icon, NSStackView(views: [title, aboutVersion])])
+        header.orientation = .horizontal
+        header.spacing = 16
+        header.alignment = .centerY
+
+        let stack = NSStackView(views: [
+            header,
+            copyright,
+            description,
+            spacer(12),
+            buttonRow,
+            updateNote
+        ])
+        stack.orientation = .vertical
+        stack.alignment = .width
+        stack.spacing = 10
+        return padded(stack)
+    }
+
+    // MARK: - Load / actions
+
+    private func loadValues() {
+        isLoading = true
+        defer { isLoading = false }
+
+        let settings = AppSettings.shared
+        runInBackground.state = AppDelegate.shared?.launchAtLogin == true ? .on : .off
+        allWindowsEnabled.state = settings.allWindowsEnabled ? .on : .off
+        allModifiersPopup.selectItem(at: modifierIndex(settings.allWindowsModifiers))
+        currentAppEnabled.state = settings.currentAppEnabled ? .on : .off
+        currentAppModifiersPopup.selectItem(at: modifierIndex(settings.currentAppModifiers))
+        currentAppModifiersPopup.isEnabled = settings.currentAppEnabled
+        delayField.stringValue = "\(settings.activationDelayMS)"
+        delayField.isEnabled = false
+        delayStepper.integerValue = settings.activationDelayMS
+        screenPopup.selectItem(at: settings.screenChoice.rawValue)
+        includeSpaces.state = settings.includeOffscreenWindows ? .on : .off
+        includeScreens.state = settings.includeOtherScreens ? .on : .off
+        shiftCyclesBackwards.state = settings.shiftCyclesBackwards ? .on : .off
+
+        thumbnailSlider.doubleValue = settings.thumbnailSize
+        thumbnailValueLabel.stringValue = "\(Int(settings.thumbnailSize)) pt"
+        qualityPopup.selectItem(at: settings.thumbnailQuality.rawValue)
+        hideAnimationPopup.selectItem(at: settings.hideAnimation.rawValue)
+        showInDock.state = settings.showInDock ? .on : .off
+        showInMenuBar.state = settings.showInMenuBar ? .on : .off
+        themePopup.selectItem(at: settings.appearanceTheme.rawValue)
+        largeAppIcons.state = settings.showLargeAppIcons ? .on : .off
+
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"
+        aboutVersion.stringValue = "Version \(version)"
+    }
+
+    @objc private func generalChanged() {
+        guard !isLoading else { return }
+        let settings = AppSettings.shared
+        settings.allWindowsEnabled = allWindowsEnabled.state == .on
+        settings.allWindowsModifiers = modifierFlags(allModifiersPopup.indexOfSelectedItem)
+        settings.currentAppEnabled = currentAppEnabled.state == .on
+        settings.currentAppModifiers = modifierFlags(currentAppModifiersPopup.indexOfSelectedItem)
+        currentAppModifiersPopup.isEnabled = settings.currentAppEnabled
+        settings.screenChoice = ScreenChoice(rawValue: screenPopup.indexOfSelectedItem) ?? .active
+        settings.includeOffscreenWindows = includeSpaces.state == .on
+        settings.includeOtherScreens = includeScreens.state == .on
+        settings.shiftCyclesBackwards = shiftCyclesBackwards.state == .on
+        loadDelay()
+    }
+
+    @objc private func delayFieldChanged() {
+        delayStepper.integerValue = Int(delayField.stringValue) ?? 60
+        applyDelay()
+    }
+
+    @objc private func delayStepperChanged() {
+        delayField.stringValue = "\(delayStepper.integerValue)"
+        applyDelay()
+    }
+
+    private func applyDelay() {
+        AppSettings.shared.activationDelayMS = delayStepper.integerValue
+        delayField.stringValue = "\(AppSettings.shared.activationDelayMS)"
+    }
+
+    private func loadDelay() {
+        delayField.stringValue = "\(AppSettings.shared.activationDelayMS)"
+        delayStepper.integerValue = AppSettings.shared.activationDelayMS
+    }
+
+    @objc private func runInBackgroundChanged() {
+        let enabled = runInBackground.state == .on
+        AppDelegate.shared?.setLaunchAtLogin(enabled)
+        runInBackground.state = AppDelegate.shared?.launchAtLogin == true ? .on : .off
+    }
+
+    @objc private func thumbnailSizeChanged() {
+        guard !isLoading else { return }
+        let value = thumbnailSlider.doubleValue
+        thumbnailValueLabel.stringValue = "\(Int(value)) pt"
+        AppSettings.shared.thumbnailSize = value
+    }
+
+    @objc private func appearanceChanged() {
+        guard !isLoading else { return }
+        let settings = AppSettings.shared
+        settings.thumbnailQuality = ThumbnailQuality(rawValue: qualityPopup.indexOfSelectedItem) ?? .medium
+        settings.hideAnimation = HideAnimation(rawValue: hideAnimationPopup.indexOfSelectedItem) ?? .none
+        settings.showInDock = showInDock.state == .on
+        settings.showInMenuBar = showInMenuBar.state == .on
+        settings.appearanceTheme = AppearanceTheme(rawValue: themePopup.indexOfSelectedItem) ?? .system
+        settings.showLargeAppIcons = largeAppIcons.state == .on
+    }
+
+    @objc private func openHomepage() {
+        NSWorkspace.shared.open(URL(string: "https://github.com/kumiko42/new-hyperswitch")!)
+    }
+
+    @objc private func openSupport() {
+        NSWorkspace.shared.open(URL(string: "https://github.com/kumiko42/new-hyperswitch/issues")!)
+    }
+
+    @objc private func restoreDefaults() {
+        AppSettings.shared.resetToDefaults()
+        loadValues()
     }
 
     @objc private func done() {
         window?.close()
     }
 
-    func controlTextDidEndEditing(_ obj: Notification) {
-        AppSettings.shared.excludedBundleIDsText = excludedField.stringValue
-    }
-
     func windowWillClose(_ notification: Notification) {
-        AppSettings.shared.excludedBundleIDsText = excludedField.stringValue
         NSApp.hide(nil)
     }
+
+    // MARK: - Helpers
+
+    private func modifierFlags(_ index: Int) -> UInt {
+        switch index {
+        case 1: return NSEvent.ModifierFlags.control.rawValue
+        case 2: return NSEvent.ModifierFlags.option.rawValue
+        default: return NSEvent.ModifierFlags.command.rawValue
+        }
+    }
+
+    private func modifierIndex(_ flags: UInt) -> Int {
+        if flags == NSEvent.ModifierFlags.control.rawValue { return 1 }
+        if flags == NSEvent.ModifierFlags.option.rawValue { return 2 }
+        return 0
+    }
+
+    private func sectionLabel(_ text: String) -> NSTextField {
+        let label = NSTextField(labelWithString: text)
+        label.font = .systemFont(ofSize: 12, weight: .semibold)
+        label.textColor = .secondaryLabelColor
+        return label
+    }
+
+    private func row(leading: NSView, trailing: NSView) -> NSStackView {
+        let stack = NSStackView(views: [leading, trailing])
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = 10
+        leading.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        leading.widthAnchor.constraint(greaterThanOrEqualToConstant: 150).isActive = true
+        trailing.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        return stack
+    }
+
+    private func disabledNumberRow(_ prefix: String, value: String, suffix: String) -> NSStackView {
+        let field = NSTextField(string: value)
+        field.isEnabled = false
+        field.alignment = .right
+        field.widthAnchor.constraint(equalToConstant: 60).isActive = true
+        let lead = prefix.isEmpty ? NSView() : NSTextField(labelWithString: prefix)
+        let row = row(leading: lead, trailing: NSStackView(views: [field, NSTextField(labelWithString: suffix)]))
+        return row
+    }
+
+    private func spacer(_ height: CGFloat) -> NSView {
+        let view = NSView()
+        view.heightAnchor.constraint(equalToConstant: height).isActive = true
+        return view
+    }
+
+    private func padded(_ view: NSView) -> NSView {
+        let container = FlippedView()
+        view.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 18),
+            view.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -18),
+            view.topAnchor.constraint(equalTo: container.topAnchor, constant: 18),
+            view.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -12)
+        ])
+        return container
+    }
+}
+
+private final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
 }

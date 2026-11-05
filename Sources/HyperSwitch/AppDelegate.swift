@@ -14,7 +14,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusBar: StatusBarController!
     private var onboarding: OnboardingWindowController?
     private var preferences: PreferencesWindowController?
+    private var windowFilters: WindowFiltersWindowController?
     private var workspaceObservers: [NSObjectProtocol] = []
+    private var settingsObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.shared = self
@@ -36,6 +38,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wireHotKeyTap()
         wireStatusBar()
         wireWorkspaceObservers()
+        applySettings()
+        settingsObserver = NotificationCenter.default.addObserver(
+            forName: AppSettings.changedNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.applySettings()
+            }
+        }
 
         let tapStarted = hotKeyTap.start()
         statusBar.setWarning(!(Permissions.accessibility && Permissions.screenRecording))
@@ -82,6 +94,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         hotKeyTap?.stop()
+        if let settingsObserver {
+            NotificationCenter.default.removeObserver(settingsObserver)
+        }
         for observer in workspaceObservers {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
         }
@@ -106,6 +121,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 _ = switcher.saveSnapshot(to: url)
             case "preferences":
                 showPreferences()
+            case "filters":
+                showWindowFilters()
             case "setup":
                 showOnboarding()
             default:
@@ -117,9 +134,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Wiring
 
     private func wireHotKeyTap() {
-        hotKeyTap.onCmdTab = { [weak self] backwards in
+        hotKeyTap.onCmdTab = { [weak self] shift, currentApp in
             MainActor.assumeIsolated {
-                self?.switcher.handleCmdTab(backwards: backwards)
+                let backwards = shift && AppSettings.shared.shiftCyclesBackwards
+                self?.switcher.handleCmdTab(backwards: backwards, currentApp: currentApp)
             }
         }
         hotKeyTap.onKeyDown = { [weak self] data in
@@ -157,6 +175,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusBar.onShowPreferences = { [weak self] in
             self?.showPreferences()
         }
+        statusBar.onShowWindowFilters = { [weak self] in
+            self?.showWindowFilters()
+        }
         statusBar.onShowSetup = { [weak self] in
             self?.showOnboarding()
         }
@@ -174,8 +195,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func wireWorkspaceObservers() {
-        let center = NSWorkspace.shared.notificationCenter
+    private func applySettings() {
+        let settings = AppSettings.shared
+        hotKeyTap.configure(
+            HotKeyConfiguration(
+                allWindowsEnabled: settings.allWindowsEnabled,
+                allWindowsModifiers: CGEventFlags(rawValue: UInt64(settings.allWindowsModifiers)),
+                currentAppEnabled: settings.currentAppEnabled,
+                currentAppModifiers: CGEventFlags(rawValue: UInt64(settings.currentAppModifiers)),
+                currentAppKeyCode: settings.currentAppKeyCode
+            )
+        )
+        NSApp.setActivationPolicy(settings.showInDock ? .regular : .accessory)
+        statusBar.setVisible(settings.showInMenuBar)
+        statusBar.refresh()
+    }
+
+    private func wireWorkspaceObservers() {        let center = NSWorkspace.shared.notificationCenter
         let wake = center.addObserver(
             forName: NSWorkspace.didWakeNotification,
             object: nil,
@@ -214,16 +250,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showPreferences() {
         if preferences == nil {
-            let controller = PreferencesWindowController()
-            controller.onResetOrder = { [weak self] in
-                self?.switcher.resetOrder()
-            }
-            controller.onToggleLaunchAtLogin = { [weak self] enabled in
-                self?.setLaunchAtLogin(enabled)
-            }
-            preferences = controller
+            preferences = PreferencesWindowController()
         }
         preferences?.show()
+    }
+
+    private func showWindowFilters() {
+        if windowFilters == nil {
+            windowFilters = WindowFiltersWindowController()
+        }
+        windowFilters?.show()
     }
 
     private func recheckPermissions() {
@@ -246,7 +282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SMAppService.mainApp.status == .enabled
     }
 
-    private func setLaunchAtLogin(_ enabled: Bool) {
+    func setLaunchAtLogin(_ enabled: Bool) {
         do {
             if enabled {
                 try SMAppService.mainApp.register()

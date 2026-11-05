@@ -1,6 +1,16 @@
 import AppKit
 import CoreGraphics
 
+struct HotKeyConfiguration: Sendable {
+    var allWindowsEnabled: Bool = true
+    var allWindowsModifiers: CGEventFlags = .maskCommand
+    var currentAppEnabled: Bool = true
+    var currentAppModifiers: CGEventFlags = .maskCommand
+    var currentAppKeyCode: Int64 = 50
+
+    static let `default` = HotKeyConfiguration()
+}
+
 /// A session-level CGEventTap that replaces Command-Tab.
 ///
 /// Only a very small amount of work happens on the tap thread. Key events are
@@ -15,12 +25,21 @@ final class HotKeyTap: @unchecked Sendable {
     private var switcherOpen = false
     private var opening = false
     private var openingGeneration = UUID()
+    private var restartGeneration = UUID()
     private var consumedKeyCodes: [Int64: TimeInterval] = [:]
+    private var pendingOpeningKeys: [KeyEventData] = []
+    private var configuration = HotKeyConfiguration.default
 
-    var onCmdTab: (@Sendable (Bool) -> Void)?
+    var onCmdTab: (@Sendable (Bool, Bool) -> Void)?
     var onKeyDown: (@Sendable (KeyEventData) -> Void)?
     var onCommandReleased: (@Sendable () -> Void)?
     var onTapUnavailable: (@Sendable (String) -> Void)?
+
+    func configure(_ configuration: HotKeyConfiguration) {
+        lock.lock()
+        self.configuration = configuration
+        lock.unlock()
+    }
 
     var isRunning: Bool {
         lock.lock()
@@ -35,7 +54,17 @@ final class HotKeyTap: @unchecked Sendable {
         switcherOpen = open
         opening = false
         openingGeneration = UUID()
+        let pending = open ? pendingOpeningKeys : []
+        pendingOpeningKeys.removeAll()
         lock.unlock()
+
+        if open, !pending.isEmpty {
+            DispatchQueue.main.async { [weak self] in
+                for data in pending {
+                    self?.onKeyDown?(data)
+                }
+            }
+        }
     }
 
     @discardableResult
@@ -112,6 +141,8 @@ final class HotKeyTap: @unchecked Sendable {
         source = nil
         tap = nil
         consumedKeyCodes.removeAll()
+        pendingOpeningKeys.removeAll()
+        opening = false
         lock.unlock()
 
         if let oldRunLoop {
@@ -127,10 +158,20 @@ final class HotKeyTap: @unchecked Sendable {
 
     func restart() {
         stop()
+        let generation = UUID()
+        lock.lock()
+        restartGeneration = generation
+        lock.unlock()
+
         // Give the old tap thread a moment to unwind before installing a new
-        // port on a fresh run loop.
+        // port on a fresh run loop. Only the latest restart request wins.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            _ = self?.start()
+            guard let self else { return }
+            self.lock.lock()
+            let current = self.restartGeneration
+            self.lock.unlock()
+            guard current == generation else { return }
+            _ = self.start()
         }
     }
 
@@ -139,25 +180,15 @@ final class HotKeyTap: @unchecked Sendable {
         type: CGEventType,
         event: CGEvent
     ) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             lock.lock()
             let currentTap = tap
             lock.unlock()
-            if let currentTap {
-                CGEvent.tapEnable(tap: currentTap, enable: true)
-                Log.error("Event tap timed out; re-enabled")
-            }
-            return Unmanaged.passUnretained(event)
-        }
 
-        if type == .tapDisabledByUserInput {
-            lock.lock()
-            let currentTap = tap
-            lock.unlock()
             if AXIsProcessTrusted() {
                 if let currentTap {
                     CGEvent.tapEnable(tap: currentTap, enable: true)
-                    Log.error("Event tap was disabled by user input; re-enabled")
+                    Log.error("Event tap was disabled by macOS; re-enabled")
                 }
             } else {
                 // Do not blindly re-arm a tap after Accessibility has been
@@ -173,6 +204,7 @@ final class HotKeyTap: @unchecked Sendable {
         lock.lock()
         let open = switcherOpen
         let opening = self.opening
+        let configuration = self.configuration
         lock.unlock()
         let interactive = open || opening
 
@@ -184,13 +216,31 @@ final class HotKeyTap: @unchecked Sendable {
             let shift = flags.contains(.maskShift)
 
             if !interactive {
-                let control = flags.contains(.maskControl)
-                let option = flags.contains(.maskAlternate)
-                if command && keyCode == KeyCode.tab && !control && !option {
+                if configuration.allWindowsEnabled,
+                   matches(
+                       keyCode: keyCode,
+                       expectedKeyCode: KeyCode.tab,
+                       flags: flags,
+                       requiredModifiers: configuration.allWindowsModifiers
+                   ) {
                     beginOpening()
                     recordConsumedKey(keyCode)
                     DispatchQueue.main.async { [weak self] in
-                        self?.onCmdTab?(shift)
+                        self?.onCmdTab?(shift, false)
+                    }
+                    return nil
+                }
+                if configuration.currentAppEnabled,
+                   matches(
+                       keyCode: keyCode,
+                       expectedKeyCode: configuration.currentAppKeyCode,
+                       flags: flags,
+                       requiredModifiers: configuration.currentAppModifiers
+                   ) {
+                    beginOpening()
+                    recordConsumedKey(keyCode)
+                    DispatchQueue.main.async { [weak self] in
+                        self?.onCmdTab?(shift, true)
                     }
                     return nil
                 }
@@ -198,22 +248,28 @@ final class HotKeyTap: @unchecked Sendable {
             }
 
             recordConsumedKey(keyCode)
+            let data = KeyEventData(
+                keyCode: keyCode,
+                characters: characters(from: event),
+                hasCommand: command,
+                hasShift: shift,
+                hasControl: flags.contains(.maskControl),
+                hasOption: flags.contains(.maskAlternate)
+            )
             if open {
-                let data = KeyEventData(
-                    keyCode: keyCode,
-                    characters: characters(from: event),
-                    hasCommand: command,
-                    hasShift: shift,
-                    hasControl: flags.contains(.maskControl),
-                    hasOption: flags.contains(.maskAlternate)
-                )
                 DispatchQueue.main.async { [weak self] in
                     self?.onKeyDown?(data)
                 }
+            } else {
+                lock.lock()
+                if pendingOpeningKeys.count < 16 {
+                    pendingOpeningKeys.append(data)
+                }
+                lock.unlock()
             }
             // During the short opening window, consume input so it cannot
-            // leak into the background app; the panel will be ready in a few
-            // milliseconds.
+            // leak into the background app; queued keys are replayed as soon
+            // as the panel signals that it is open.
             return nil
 
         case .keyUp:
@@ -238,11 +294,23 @@ final class HotKeyTap: @unchecked Sendable {
         }
     }
 
+    private func matches(
+        keyCode: Int64,
+        expectedKeyCode: Int64,
+        flags: CGEventFlags,
+        requiredModifiers: CGEventFlags
+    ) -> Bool {
+        guard keyCode == expectedKeyCode else { return false }
+        let relevant: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate]
+        return flags.intersection(relevant) == requiredModifiers
+    }
+
     private func beginOpening() {
         let generation = UUID()
         lock.lock()
         opening = true
         openingGeneration = generation
+        pendingOpeningKeys.removeAll()
         lock.unlock()
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
@@ -250,6 +318,7 @@ final class HotKeyTap: @unchecked Sendable {
             self.lock.lock()
             if self.openingGeneration == generation {
                 self.opening = false
+                self.pendingOpeningKeys.removeAll()
             }
             self.lock.unlock()
         }
@@ -287,6 +356,7 @@ final class HotKeyTap: @unchecked Sendable {
 
 enum KeyCode {
     static let tab: Int64 = 48
+    static let grave: Int64 = 50
     static let escape: Int64 = 53
     static let returnKey: Int64 = 36
     static let keypadEnter: Int64 = 76
