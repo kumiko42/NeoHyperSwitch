@@ -48,7 +48,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
             summaryLabel.stringValue = "All required permissions are granted. If ⌘Tab does not work yet, relaunch HyperSwitch once."
             summaryLabel.textColor = .systemGreen
         } else {
-            summaryLabel.stringValue = "Accessibility is required for ⌘Tab and window activation. Screen Recording is required for live previews. Input Monitoring is optional on most systems but can help older macOS builds deliver the event tap."
+            summaryLabel.stringValue = "Accessibility is required for ⌘Tab and window activation. Screen Recording is required for live previews. macOS may ask for Touch ID or your password when you enable these switches. Input Monitoring is optional on most systems but can help older macOS builds deliver the event tap."
             summaryLabel.textColor = .secondaryLabelColor
         }
     }

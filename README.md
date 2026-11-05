@@ -44,7 +44,7 @@ HyperSwitch NG 需要系统隐私权限才能拦截快捷键、读取窗口列�
 授权步骤：
 
 1. 启动 `dist/HyperSwitch.app`。未完成引导或缺少权限时，应用会自动打开 Setup；也可以从菜单栏选择 **Setup Required…**，或打开 `hyperswitch-ng://setup`。
-2. 在 Setup 窗口点击 **Accessibility** 对应的 **Open Settings…**，在“系统设置 → 隐私与安全性 → 辅助功能”中打开 HyperSwitch。
+2. 在 Setup 窗口点击 **Accessibility** 对应的 **Open Settings…**，在“系统设置 → 隐私与安全性 → 辅助功能”中打开 HyperSwitch。macOS 可能要求 Touch ID 或登录密码确认，这是系统权限修改的正常步骤。
 3. 点击 **Screen Recording** 对应的 **Open Settings…**，在“系统设置 → 隐私与安全性 → 屏幕录制”中打开 HyperSwitch。系统可能要求退出并重新打开应用。
 4. Input Monitoring 通常不必开启；只有在确认事件 tap 无法工作时，再到“隐私与安全性 → 输入监控”中授权。
 5. 回到 Setup 窗口点击 **Recheck**。如果状态仍不正确，点击 **Relaunch HyperSwitch**，或手动退出后重新打开。
