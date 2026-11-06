@@ -22,8 +22,8 @@ final class AboutPreferencesPane: PreferencesContentController {
         install([
             header, hint(Self.descriptionText), separator(),
             horizontal([
-                button("GitHub") { Self.open("https://github.com/kumiko42/new-hyperswitch") },
-                button("Report an Issue") { Self.open("https://github.com/kumiko42/new-hyperswitch/issues") },
+                button("GitHub") { Self.open("https://github.com/kumiko42/NeoHyperSwitch") },
+                button("Report an Issue") { Self.open("https://github.com/kumiko42/NeoHyperSwitch/issues") },
                 NSView(),
                 button("Restore Defaults…") { [weak self] in self?.restoreDefaults() }
             ])

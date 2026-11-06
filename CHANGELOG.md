@@ -20,6 +20,7 @@
 
 ### 变更
 
+- GitHub 仓库从 `kumiko42/new-hyperswitch` 改名为 `kumiko42/NeoHyperSwitch`（旧地址自动重定向）。
 - 应用、target 和产物改名为 **NeoHyperSwitch**：`dist/NeoHyperSwitch.app`，bundle ID `io.github.kumiko42.neohyperswitch`，版本 2.0.0；URL scheme 改为 `neohyperswitch://`，旧 `hyperswitch-ng://` 继续兼容；日志目录改为 `~/Library/Logs/NeoHyperSwitch/`。
 - 首次启动从旧 `com.hyperswitch.ng` 域导入一次偏好（快捷键、主题、缩略图、窗口过滤、排除列表、应用顺序等），旧域保留不删除。
 - 激活不再有松开 `⌘` 后的人为延迟。`WindowActivator` 优先调用 SkyLight 私有 API `_SLPSSetFrontProcessWithOptions`（带窗口 ID、`kCPSUserGenerated`）和两条 `SLPSPostEventRecordTo`，一次把目标窗口置前并设为 key；AX raise + main/focused 继续在同一 `.userInteractive` 串行队列执行，但不阻塞视觉切换。

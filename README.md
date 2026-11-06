@@ -79,7 +79,7 @@ macOS 的辅助功能 / 屏幕录制权限（TCC）绑定到应用签名中的 *
 3. 按上一节重新授予一次辅助功能和屏幕录制权限；这是因为 bundle ID 和签名都变了，属于预期行为。
 4. 旧版 `com.hyperswitch.ng` 域的偏好会在首次启动时导入一次（快捷键、主题、缩略图、窗口过滤、排除列表、应用顺序等），旧域本身不会被删除。
 5. 旧 URL scheme `hyperswitch-ng://` 仍然接受；新 scheme 是 `neohyperswitch://`。日志目录改为 `~/Library/Logs/NeoHyperSwitch/`。
-6. GitHub 仓库仍是 `kumiko42/new-hyperswitch`，以后可能改名；GitHub 会重定向旧地址。
+6. GitHub 仓库已从 `kumiko42/new-hyperswitch` 改名为 [`kumiko42/NeoHyperSwitch`](https://github.com/kumiko42/NeoHyperSwitch)；GitHub 会自动重定向旧地址，已有克隆可执行 `git remote set-url origin https://github.com/kumiko42/NeoHyperSwitch.git`。
 
 ## 构建与安装
 
