@@ -150,6 +150,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.switcher.handleCommandReleased()
             }
         }
+        hotKeyTap.onShiftChanged = { [weak self] isDown in
+            MainActor.assumeIsolated {
+                self?.switcher.handleShiftChanged(isDown)
+            }
+        }
         switcher.onVisibilityChanged = { [weak self] open in
             self?.hotKeyTap.setSwitcherOpen(open)
         }

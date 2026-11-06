@@ -58,7 +58,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
 
     init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 650, height: 560),
+            contentRect: NSRect(x: 0, y: 0, width: 660, height: 600),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -129,6 +129,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         )
         backgroundHint.font = .systemFont(ofSize: 11)
         backgroundHint.textColor = .secondaryLabelColor
+        backgroundHint.preferredMaxLayoutWidth = 560
 
         let activationTitle = sectionLabel("Activate the window switcher for")
 
@@ -161,6 +162,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         delayField.alignment = .right
         delayField.target = self
         delayField.action = #selector(delayFieldChanged)
+        delayField.widthAnchor.constraint(equalToConstant: 64).isActive = true
         delayStepper.minValue = 0
         delayStepper.maxValue = 1000
         delayStepper.increment = 10
@@ -197,24 +199,28 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         fullPreview.isEnabled = false
         fullPreview.toolTip = "Full-size hover preview is not implemented in this build."
 
+        for button in [runInBackground, allWindowsEnabled, currentAppEnabled, includeSpaces, includeScreens, shiftCyclesBackwards, fullPreview] {
+            button.alignment = .left
+        }
+
         let stack = NSStackView(views: [
             runInBackground,
             backgroundHint,
-            spacer(8),
+            separator(),
             activationTitle,
             allRow,
             currentRow,
             delayRow,
             screenRow,
-            spacer(8),
+            separator(),
             includeSpaces,
             includeScreens,
             fullPreview,
             shiftCyclesBackwards
         ])
         stack.orientation = .vertical
-        stack.alignment = .width
-        stack.spacing = 8
+        stack.alignment = .leading
+        stack.spacing = 10
         return padded(stack)
     }
 
@@ -232,6 +238,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         )
         hint.font = .systemFont(ofSize: 11)
         hint.textColor = .secondaryLabelColor
+        hint.preferredMaxLayoutWidth = 560
 
         let firstDelay = disabledNumberRow("Delay activation for", value: "400", suffix: "ms on first activation")
         let subsequentDelay = disabledNumberRow("", value: "300", suffix: "ms on subsequent activations")
@@ -255,18 +262,22 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
 
         let autoRow = row(leading: autoActivate, trailing: autoDelay)
 
+        for button in [previews, openDefault, autoActivate] {
+            button.alignment = .left
+        }
+
         let stack = NSStackView(views: [
             previews,
             hint,
-            spacer(8),
+            separator(),
             firstDelay,
             subsequentDelay,
-            spacer(8),
+            separator(),
             openDefault,
             autoRow
         ])
         stack.orientation = .vertical
-        stack.alignment = .width
+        stack.alignment = .leading
         stack.spacing = 10
         return padded(stack)
     }
@@ -308,6 +319,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         for button in [showInDock, showInMenuBar, largeAppIcons] {
             button.target = self
             button.action = #selector(appearanceChanged)
+            button.alignment = .left
         }
         let dockRow = row(
             leading: NSTextField(labelWithString: "Show HyperSwitch in"),
@@ -327,19 +339,20 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         )
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
+        note.preferredMaxLayoutWidth = 560
 
         let stack = NSStackView(views: [
             sizeRow,
             qualityRow,
             hideRow,
-            spacer(8),
+            separator(),
             dockRow,
             themeRow,
             largeAppIcons,
             note
         ])
         stack.orientation = .vertical
-        stack.alignment = .width
+        stack.alignment = .leading
         stack.spacing = 10
         return padded(stack)
     }
@@ -371,6 +384,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         )
         description.font = .systemFont(ofSize: 12)
         description.textColor = .secondaryLabelColor
+        description.preferredMaxLayoutWidth = 560
 
         let homepage = NSButton(title: "Visit Homepage", target: self, action: #selector(openHomepage))
         let support = NSButton(title: "Support", target: self, action: #selector(openSupport))
@@ -388,6 +402,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         )
         updateNote.font = .systemFont(ofSize: 11)
         updateNote.textColor = .tertiaryLabelColor
+        updateNote.preferredMaxLayoutWidth = 560
 
         let header = NSStackView(views: [icon, NSStackView(views: [title, aboutVersion])])
         header.orientation = .horizontal
@@ -403,7 +418,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
             updateNote
         ])
         stack.orientation = .vertical
-        stack.alignment = .width
+        stack.alignment = .leading
         stack.spacing = 10
         return padded(stack)
     }
@@ -422,7 +437,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         currentAppModifiersPopup.selectItem(at: modifierIndex(settings.currentAppModifiers))
         currentAppModifiersPopup.isEnabled = settings.currentAppEnabled
         delayField.stringValue = "\(settings.activationDelayMS)"
-        delayField.isEnabled = false
+        delayField.isEnabled = true
         delayStepper.integerValue = settings.activationDelayMS
         screenPopup.selectItem(at: settings.screenChoice.rawValue)
         includeSpaces.state = settings.includeOffscreenWindows ? .on : .off
@@ -546,13 +561,19 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func row(leading: NSView, trailing: NSView) -> NSStackView {
-        let stack = NSStackView(views: [leading, trailing])
+        if let button = leading as? NSButton {
+            button.alignment = .left
+        }
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        spacer.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let stack = NSStackView(views: [leading, trailing, spacer])
         stack.orientation = .horizontal
         stack.alignment = .centerY
         stack.spacing = 10
-        leading.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        leading.setContentHuggingPriority(.required, for: .horizontal)
         leading.widthAnchor.constraint(greaterThanOrEqualToConstant: 150).isActive = true
-        trailing.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        trailing.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         return stack
     }
 
@@ -572,14 +593,22 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         return view
     }
 
+    private func separator() -> NSBox {
+        let box = NSBox()
+        box.boxType = .separator
+        box.translatesAutoresizingMaskIntoConstraints = false
+        box.widthAnchor.constraint(equalToConstant: 560).isActive = true
+        return box
+    }
+
     private func padded(_ view: NSView) -> NSView {
         let container = FlippedView()
         view.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(view)
         NSLayoutConstraint.activate([
-            view.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 18),
-            view.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -18),
-            view.topAnchor.constraint(equalTo: container.topAnchor, constant: 18),
+            view.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 22),
+            view.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -22),
+            view.topAnchor.constraint(equalTo: container.topAnchor, constant: 20),
             view.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -12)
         ])
         return container

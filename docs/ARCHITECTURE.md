@@ -80,18 +80,19 @@ CGEventTap（独立线程）
 
 `SwitcherPanel` 是无边框非激活 `NSPanel`：`.borderless + .nonactivatingPanel`，`canBecomeKey` / `canBecomeMain` 为 `false`；层级 `.popUpMenu`，加入所有 Space 并支持全屏辅助窗口；透明、无系统阴影；直接设置 `alphaValue = 1`，不使用 `NSAnimationContext`，避免 accessory app 的后台 animator 把面板留在 alpha 0。它设置 `sharingType = .none`，因此默认不会出现在系统截图/屏幕共享画面中；`--ui-test` 通过视图渲染生成面板截图。隐藏动画可选 None / Fade，Fade 带 0.2 秒兜底 orderOut。
 
-`SwitcherView` 是全屏透明点击层，条外点击取消；没有全屏压暗，也没有搜索框、页脚或页码。横条位于屏幕水平中央，垂直位置约在屏幕高度的 58%（`midY - barHeight/2 + 74`，带边界钳制）：
+`SwitcherView` 是全屏透明点击层，条外点击取消；没有全屏压暗，也没有搜索框、页脚或页码。横条位于屏幕水平中央，垂直位置略高于屏幕中心（`midY - barHeight/2 - 8`，约 49–50%，带边界钳制）：
 
 - 卡片默认 176pt 宽、约 156pt 高，间距 14pt，横条内边距 30pt / 24pt；1470pt 屏幕通常显示 7 个。缩略图尺寸设置可在 120–240pt 之间调整卡片宽度。
 - 可见数量由屏幕宽度计算；选中项移出可视范围时调整 `visibleStart`，整行水平滚动，不分页；滚轮也改变选择并重置 hover gate。`pageStep` 等于当前可见数量。
 - 横条和选中样式支持 System / Dark / Light 主题；深色主题为白色 0.09、alpha 0.93 的圆角矩形，选中项浅灰圆角背景，预览 1px 浅色边框，标题 semibold。浅色主题使用对应的浅色背景和深色标题。
-- 卡片只包含预览和居中的标题，标题为空时使用 `WindowInfo.displayTitle`（回退应用名）；没有应用图标/应用名行。缩略图未到时，预览区域显示应用图标占位，可切换大图标；长标题有 tooltip。
+- 卡片只包含预览和居中的标题，标题为空时使用 `WindowInfo.displayTitle`（回退应用名）；没有应用图标/应用名行。缩略图有内容时，中央叠一个小应用图标；缩略图未到时，预览区域显示放大的应用图标占位，可切换大图标；长标题有 tooltip。
 - hover 使用 40ms `Timer` 轮询全局指针位置，移动阈值 16pt；键盘/滚轮导航会重置 hover gate，避免静止指针或 1px 抖动抢走键盘选择。鼠标点击仍由卡片直接激活。
+- 单独按下 Shift 触发一次后退；按住 Shift 时启动 80ms 自动重复（首次延迟 350ms），松开停止。Shift+Tab 与 Shift 单独触发之间用 0.15–0.25 秒抑制窗口避免双步。
 
 键盘处理在 `SwitcherController.handleKeyDown`：
 
 - 带 Command：处理 `Tab`（前后移动）、`Esc`（取消），其他可打印字符也进入静默搜索；Control/Option 组合不搜索。
-- 不带 Command：`Esc` 取消，`Return` / 小键盘 Enter 提交，`Tab` 前后移动（是否接受 Shift 反向由设置决定），`←` / `→` 移动一个卡片，`↑` / `↓` 移动 `pageStep` 个卡片，Delete 删除搜索字符。
+- 不带 Command：`Esc` 取消，`Return` / 小键盘 Enter 提交，`Tab` 前后移动（是否接受 Shift 反向由设置决定），单独 Shift 后退并支持长按重复，`←` / `→` 移动一个卡片，`↑` / `↓` 移动 `pageStep` 个卡片，Delete 删除搜索字符。
 - 输入字符追加到最多 64 个字符的 `searchBuffer`，并静默跳到第一个匹配窗口（标题、应用名、bundle ID）；没有可见输入框，也没有过滤后的列表。
 - `commitOnCommandRelease` 只在快捷键打开时为 true；这种模式下松开 Command 就提交。`commit` 会按设置延迟 0–1000ms（默认 60ms）再调用 `WindowActivator.activate`。
 

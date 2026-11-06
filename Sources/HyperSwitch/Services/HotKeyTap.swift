@@ -28,11 +28,13 @@ final class HotKeyTap: @unchecked Sendable {
     private var restartGeneration = UUID()
     private var consumedKeyCodes: [Int64: TimeInterval] = [:]
     private var pendingOpeningKeys: [KeyEventData] = []
+    private var shiftDown = false
     private var configuration = HotKeyConfiguration.default
 
     var onCmdTab: (@Sendable (Bool, Bool) -> Void)?
     var onKeyDown: (@Sendable (KeyEventData) -> Void)?
     var onCommandReleased: (@Sendable () -> Void)?
+    var onShiftChanged: (@Sendable (Bool) -> Void)?
     var onTapUnavailable: (@Sendable (String) -> Void)?
 
     func configure(_ configuration: HotKeyConfiguration) {
@@ -143,6 +145,7 @@ final class HotKeyTap: @unchecked Sendable {
         consumedKeyCodes.removeAll()
         pendingOpeningKeys.removeAll()
         opening = false
+        shiftDown = false
         lock.unlock()
 
         if let oldRunLoop {
@@ -282,7 +285,22 @@ final class HotKeyTap: @unchecked Sendable {
                 : Unmanaged.passUnretained(event)
 
         case .flagsChanged:
-            if interactive && !event.flags.contains(.maskCommand) {
+            let shift = event.flags.contains(.maskShift)
+            lock.lock()
+            let shiftChanged = shift != shiftDown
+            if shiftChanged {
+                shiftDown = shift
+            }
+            let interactiveNow = switcherOpen || opening
+            lock.unlock()
+
+            if interactiveNow && shiftChanged {
+                DispatchQueue.main.async { [weak self] in
+                    self?.onShiftChanged?(shift)
+                }
+            }
+
+            if interactiveNow && !event.flags.contains(.maskCommand) {
                 DispatchQueue.main.async { [weak self] in
                     self?.onCommandReleased?()
                 }

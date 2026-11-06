@@ -253,8 +253,10 @@ final class SwitcherView: NSView {
             + barPaddingX * 2
         let barHeight = itemHeight + barPaddingY * 2
         let barX = (bounds.width - barWidth) / 2
-        // The original bar sits slightly below the exact vertical centre.
-        let preferredY = bounds.midY - barHeight / 2 + 74
+        // Sit just above the exact vertical centre. The original bar was
+        // slightly below centre, but the compact strip reads better a little
+        // higher and keeps the current window visible underneath.
+        let preferredY = bounds.midY - barHeight / 2 - 8
         let barY = min(max(8, preferredY), bounds.height - barHeight - 8)
         bar.frame = NSRect(x: barX, y: barY, width: barWidth, height: barHeight)
 

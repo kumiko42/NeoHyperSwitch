@@ -9,10 +9,12 @@ final class WindowCardView: NSView {
     var largeAppIcons = false
     private var isDarkTheme = true
     private var isSelected = false
+    private var currentAppIcon: NSImage?
 
     private let thumbnailBackground = NSView()
     private let thumbnailView = NSImageView()
     private let placeholderIcon = NSImageView()
+    private let appIconOverlay = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "")
 
     override var isFlipped: Bool { true }
@@ -45,6 +47,16 @@ final class WindowCardView: NSView {
         placeholderIcon.imageScaling = .scaleProportionallyUpOrDown
         placeholderIcon.alphaValue = 0.9
 
+        appIconOverlay.imageScaling = .scaleProportionallyUpOrDown
+        appIconOverlay.alphaValue = 0.96
+        appIconOverlay.wantsLayer = true
+        appIconOverlay.layer?.shadowColor = NSColor.black.cgColor
+        appIconOverlay.layer?.shadowOpacity = 0.5
+        appIconOverlay.layer?.shadowRadius = 5
+        appIconOverlay.layer?.shadowOffset = CGSize(width: 0, height: -1)
+        appIconOverlay.image = nil
+        appIconOverlay.isHidden = true
+
         titleLabel.font = .systemFont(ofSize: 14, weight: .regular)
         titleLabel.textColor = NSColor.white.withAlphaComponent(0.92)
         titleLabel.alignment = .center
@@ -54,6 +66,7 @@ final class WindowCardView: NSView {
         addSubview(thumbnailBackground)
         thumbnailBackground.addSubview(thumbnailView)
         thumbnailBackground.addSubview(placeholderIcon)
+        thumbnailBackground.addSubview(appIconOverlay)
         addSubview(titleLabel)
     }
 
@@ -66,6 +79,7 @@ final class WindowCardView: NSView {
     ) {
         self.index = index
         self.windowID = window.id
+        currentAppIcon = appIconImage
         titleLabel.stringValue = window.displayTitle
         titleLabel.toolTip = "\(window.appName)\n\(window.displayTitle)"
         toolTip = titleLabel.toolTip
@@ -74,16 +88,20 @@ final class WindowCardView: NSView {
     }
 
     func setThumbnail(_ image: NSImage?, appIcon: NSImage? = nil) {
+        let icon = appIcon ?? currentAppIcon
         if let image {
             thumbnailView.image = image
             thumbnailView.isHidden = false
             placeholderIcon.isHidden = true
+            appIconOverlay.image = icon
+            appIconOverlay.isHidden = icon == nil
         } else {
             thumbnailView.image = nil
             thumbnailView.isHidden = true
             placeholderIcon.isHidden = false
-            if let appIcon {
-                placeholderIcon.image = appIcon
+            appIconOverlay.isHidden = true
+            if let icon {
+                placeholderIcon.image = icon
             }
         }
     }
@@ -133,6 +151,13 @@ final class WindowCardView: NSView {
         placeholderIcon.frame = thumbnailBackground.bounds.insetBy(
             dx: max(0, thumbnailBackground.bounds.width * (largeAppIcons ? 0.22 : 0.34)),
             dy: max(0, thumbnailBackground.bounds.height * (largeAppIcons ? 0.20 : 0.32))
+        )
+        let overlaySize = min(34, max(20, thumbnailBackground.bounds.width * 0.19))
+        appIconOverlay.frame = NSRect(
+            x: (thumbnailBackground.bounds.width - overlaySize) / 2,
+            y: (thumbnailBackground.bounds.height - overlaySize) / 2,
+            width: overlaySize,
+            height: overlaySize
         )
 
         titleLabel.frame = NSRect(

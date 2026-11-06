@@ -16,8 +16,11 @@ final class SwitcherController {
     private var isOpen = false
     private var commitOnCommandRelease = false
     private var commandReleaseTimer: Timer?
+    private var shiftRepeatTimer: Timer?
     private var prefetchWorkItem: DispatchWorkItem?
     private var globalClickMonitor: Any?
+    private var lastShiftStepTime: TimeInterval = 0
+    private var suppressShiftStepUntil: TimeInterval = 0
 
     var onVisibilityChanged: ((Bool) -> Void)?
     var onPermissionIssue: ((String) -> Void)?
@@ -122,7 +125,7 @@ final class SwitcherController {
 
         if data.hasCommand {
             if data.keyCode == KeyCode.tab {
-                move(by: (data.hasShift && AppSettings.shared.shiftCyclesBackwards) ? -1 : 1)
+                handleTabKey(backwards: data.hasShift)
             } else if data.keyCode == KeyCode.escape {
                 cancel()
             } else if !data.hasControl, !data.hasOption {
@@ -139,7 +142,7 @@ final class SwitcherController {
         case KeyCode.returnKey, KeyCode.keypadEnter:
             commit(index: selectedIndex)
         case KeyCode.tab:
-            move(by: (data.hasShift && AppSettings.shared.shiftCyclesBackwards) ? -1 : 1)
+            handleTabKey(backwards: data.hasShift)
         case KeyCode.leftArrow:
             move(by: -1)
         case KeyCode.rightArrow:
@@ -174,8 +177,59 @@ final class SwitcherController {
     func handleCommandReleased() {
         guard isOpen, commitOnCommandRelease else { return }
         stopCommandReleaseMonitor()
+        stopShiftRepeatTimer()
         view.reconcileHoverSelection()
         commit(index: selectedIndex)
+    }
+
+    func handleShiftChanged(_ isDown: Bool) {
+        guard isOpen else { return }
+        guard AppSettings.shared.shiftCyclesBackwards else { return }
+
+        if isDown {
+            let now = ProcessInfo.processInfo.systemUptime
+            if now >= suppressShiftStepUntil {
+                triggerBackwardStep()
+            }
+            startShiftRepeatTimer()
+        } else {
+            stopShiftRepeatTimer()
+        }
+    }
+
+    private func handleTabKey(backwards: Bool) {
+        guard backwards, AppSettings.shared.shiftCyclesBackwards else {
+            move(by: 1)
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastShiftStepTime >= 0.15 else { return }
+        triggerBackwardStep()
+    }
+
+    private func triggerBackwardStep() {
+        guard isOpen, !windows.isEmpty else { return }
+        lastShiftStepTime = ProcessInfo.processInfo.systemUptime
+        move(by: -1)
+    }
+
+    private func startShiftRepeatTimer() {
+        stopShiftRepeatTimer()
+        guard isOpen, AppSettings.shared.shiftCyclesBackwards else { return }
+
+        let timer = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.triggerBackwardStep()
+            }
+        }
+        timer.fireDate = Date().addingTimeInterval(0.35)
+        RunLoop.main.add(timer, forMode: .common)
+        shiftRepeatTimer = timer
+    }
+
+    private func stopShiftRepeatTimer() {
+        shiftRepeatTimer?.invalidate()
+        shiftRepeatTimer = nil
     }
 
     func cancel() {
@@ -267,6 +321,11 @@ final class SwitcherController {
         let afterImages = ProcessInfo.processInfo.systemUptime
 
         isOpen = true
+        let now = ProcessInfo.processInfo.systemUptime
+        if backwards {
+            lastShiftStepTime = now
+            suppressShiftStepUntil = now + 0.25
+        }
         panel.show(on: screen)
         let afterPanel = ProcessInfo.processInfo.systemUptime
         view.frame = panel.contentView?.bounds ?? screen.frame
@@ -274,6 +333,11 @@ final class SwitcherController {
         view.setItemWidth(CGFloat(AppSettings.shared.thumbnailSize))
         view.largeAppIcons = AppSettings.shared.showLargeAppIcons
         view.setTheme(AppSettings.shared.appearanceTheme)
+        if commitOnCommandRelease,
+           AppSettings.shared.shiftCyclesBackwards,
+           NSEvent.modifierFlags.contains(.shift) {
+            startShiftRepeatTimer()
+        }
         view.update(
             windows: windows,
             selectedIndex: selectedIndex,
@@ -342,6 +406,7 @@ final class SwitcherController {
     private func close() {
         guard isOpen else { return }
         stopCommandReleaseMonitor()
+        stopShiftRepeatTimer()
         stopGlobalClickMonitor()
         isOpen = false
         commitOnCommandRelease = false

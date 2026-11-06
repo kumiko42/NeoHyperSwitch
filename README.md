@@ -10,10 +10,10 @@ HyperSwitch NG 是一个面向现代 macOS 的**窗口级切换器**。按下 `�
 
 ## 功能
 
-- `⌘Tab` 窗口级切换；`Shift+⌘Tab` 反向切换；`⌘\`` 只切换当前应用的窗口。
+- `⌘Tab` 窗口级切换；`Shift+⌘Tab` 反向切换；面板打开后单独按一下 `Shift` 后退一个窗口，按住 `Shift` 持续后退；`⌘\`` 只切换当前应用的窗口。
 - 单行横向预览条：深色半透明（约 0.93 alpha）圆角条内，每个窗口默认约 176pt 宽，标题居中放在预览下方；1470pt 宽屏幕通常可见约 7 个，更多时整行跟随选择水平滚动，没有分页、页码、页脚或网格视图。
 - 选中项使用浅灰圆角背景，预览带 1px 浅色边框，标题为 semibold；支持 System / Dark / Light 主题。
-- 卡片只显示预览和标题；标题为空时回退到应用名，没有应用图标/应用名行。缩略图未到时预览区域显示应用图标占位，可切换大图标。
+- 卡片只显示预览和标题；标题为空时回退到应用名，没有应用图标/应用名行。缩略图中央显示一个小应用图标，缩略图未到时预览区域显示放大的应用图标占位。
 - 输入字符会静默跳到第一个匹配窗口（匹配标题、应用名或 bundle ID）；`Backspace` 编辑缓冲区，没有搜索框或过滤列表。
 - 键盘导航：`←` / `→` 逐个移动，`↑` / `↓` 按当前可见数量跳转，`Tab` 前后移动，`Return` 确认，`Esc` 取消。
 - 鼠标悬停选中，滚轮切换选择，点击卡片激活；点击条外区域取消。
@@ -86,11 +86,11 @@ open /Applications/HyperSwitch.app
 ## 使用
 
 - 按住 `⌘`，反复按 `Tab` 在窗口间移动；松开 `⌘` 激活当前选中的窗口。
-- `Shift+⌘Tab` 从反方向打开，默认选中最后一个窗口。
+- `Shift+⌘Tab` 从反方向打开，默认选中最后一个窗口。面板打开后，单独按一下 `Shift` 后退一个窗口；按住 `Shift` 会自动重复后退。
 - `←` / `→` 逐个移动，`↑` / `↓` 按当前可见数量跳转，`Tab` 前后移动，`Return` 确认，`Esc` 取消。
 - 输入文字会静默跳到第一个匹配窗口，`Backspace` 删除搜索缓冲区字符；没有可见搜索框或过滤列表。通过菜单栏 **Show Switcher** 或 URL 打开时可直接输入；`⌘Tab` 路径松开 `⌘` 会先提交。
 - 鼠标悬停会改变选中项，滚轮切换选择，点击卡片立即切换；点击条外区域取消。条外背景不压暗，面板仍是全屏透明点击层。
-- 面板位于鼠标所在屏幕，横条水平居中并略低于屏幕中心（约 58%）。切换器打开期间，其他 `⌘` 组合键会被吞掉，不会发送到后台应用。
+- 面板位于鼠标所在屏幕，横条水平居中并略高于屏幕中心（约 49–50%）。切换器打开期间，其他 `⌘` 组合键会被吞掉，不会发送到后台应用。
 
 菜单栏菜单还提供：Setup & Permissions、各权限状态、Recheck Permissions、Preferences、Launch at Login、Reset Application Order、About、Quit。
 
@@ -123,7 +123,7 @@ URL 由 `AppDelegate` 的 URL 处理入口响应，scheme 在 `Resources/Info.pl
 | General | Include windows from other spaces | 关闭 | 对应旧版同项；默认只列当前 Space |
 | General | Include windows from other screens | 关闭 | 多显示器时只列当前屏幕窗口 |
 | General | Show full size previews on hover | 关闭 | 本版本未实现，控件保留为禁用状态 |
-| General | Use shift to cycle backwards | 开启 | 关闭后 Shift+Tab 不再反向 |
+| General | Use shift to cycle backwards | 开启 | 开启后单独按/按住 Shift 后退；关闭后 Shift 不参与反向切换 |
 | App Switcher | Show window previews / delays / auto activate | — | 本版本固定使用窗口预览条；旧版的延迟、自动激活、默认窗口项保留为禁用展示 |
 | Appearance | Thumbnail size | 176 pt | 120–240 pt，实时影响预览宽度 |
 | Appearance | Quality | Medium | Low / Medium / High，对应最大 320 / 480 / 720 像素宽 |
