@@ -1,9 +1,17 @@
 import AppKit
 
-/// A compact, floating window strip modelled after the original HyperSwitch:
-/// one row of window previews, each with a centred title underneath, inside a
-/// dark translucent rounded bar. There is no full-screen dimming layer, no
-/// persistent search field and no footer.
+/// The floating window switcher: a grid of window previews, each with a
+/// centred title underneath, inside a dark (or light) translucent rounded bar.
+///
+/// Layout rules:
+///  - as many columns as fit the screen width (about seven at 1470 pt);
+///  - when there are more windows than one row holds, further rows are added
+///    until the screen height is used up;
+///  - only beyond that does the grid scroll, one whole row at a time, keeping
+///    the selected row visible; a thin indicator shows the position.
+/// Card views are a reused pool, so a larger grid costs frames, not
+/// allocations, and a selection change that does not scroll only restyles the
+/// two affected cards.
 @MainActor
 final class SwitcherView: NSView {
     var onSelect: ((Int) -> Void)?
@@ -11,16 +19,19 @@ final class SwitcherView: NSView {
     var onCancel: (() -> Void)?
     var iconProvider: ((WindowInfo) -> NSImage)?
 
-    private(set) var pageStep = 1
-
     private let backdrop = ClickView()
     private let bar = BarView()
     private var cards: [WindowCardView] = []
     private var windows: [WindowInfo] = []
     private var images: [CGWindowID: NSImage] = [:]
     private var selectedIndex = 0
-    private var visibleStart = 0
+    /// Grid geometry from the last layout pass.
+    private var columns = 1
+    private var visibleRows = 1
+    private var firstVisibleRow = 0
+    private var visibleStart: Int { firstVisibleRow * columns }
     private var visibleCount = 0
+    private let scrollIndicator = NSView()
 
     private var hoverGateLocation = NSPoint.zero
     private var hoverSelectionEnabled = false
@@ -32,6 +43,10 @@ final class SwitcherView: NSView {
     // wide display: seven items fit inside a ~1376-point bar.
     private var itemWidth: CGFloat = 176
     private let itemGap: CGFloat = 14
+    private let rowGap: CGFloat = 12
+    /// Space kept free around the grid so the menu bar and Dock stay visible.
+    private let outerMarginX: CGFloat = 40
+    private let outerMarginY: CGFloat = 56
     private let barPaddingX: CGFloat = 30
     private let barPaddingY: CGFloat = 24
     private var itemHeight: CGFloat { itemWidth * 0.886 }
@@ -71,6 +86,11 @@ final class SwitcherView: NSView {
         bar.layer?.shadowOffset = CGSize(width: 0, height: -8)
         addSubview(bar)
 
+        scrollIndicator.wantsLayer = true
+        scrollIndicator.layer?.cornerRadius = 2
+        scrollIndicator.isHidden = true
+        bar.addSubview(scrollIndicator)
+
         // Build the reusable item views during app launch, not while the user
         // is waiting for ⌘Tab to appear.
         ensureCardCount(8)
@@ -99,7 +119,7 @@ final class SwitcherView: NSView {
         hoverSelectionEnabled = false
         lastPointerLocation = NSPoint(x: -1_000_000, y: -1_000_000)
         lastHoveredIndex = -1
-        visibleStart = 0
+        firstVisibleRow = 0
         hoverGateTimer?.invalidate()
 
         // Mouse-moved events are not reliably delivered to an inactive
@@ -121,7 +141,7 @@ final class SwitcherView: NSView {
         hoverSelectionEnabled = false
         lastPointerLocation = NSPoint(x: -1_000_000, y: -1_000_000)
         lastHoveredIndex = -1
-        visibleStart = 0
+        firstVisibleRow = 0
         images.removeAll(keepingCapacity: false)
         windows.removeAll(keepingCapacity: false)
         for card in cards {
@@ -162,9 +182,47 @@ final class SwitcherView: NSView {
 
     func select(index: Int) {
         guard !windows.isEmpty else { return }
+        let previous = selectedIndex
         selectedIndex = max(0, min(index, windows.count - 1))
+        guard selectedIndex != previous else { return }
+
+        // Fast path: the new selection is already on screen, so nothing moves.
+        // Restyle the two affected cards instead of re-laying out the grid.
+        let visible = visibleStart..<(visibleStart + visibleCount)
+        if visibleCount > 0, visible.contains(previous), visible.contains(selectedIndex),
+           let oldCard = card(forIndex: previous), let newCard = card(forIndex: selectedIndex) {
+            oldCard.setSelected(false)
+            newCard.setSelected(true)
+            return
+        }
         needsLayout = true
         layoutSubtreeIfNeeded()
+    }
+
+    /// The index one row above or below `index`, wrapping to the same column
+    /// at the other end of the grid (clamped to the last, possibly partial,
+    /// row).
+    func verticalNeighbor(of index: Int, down: Bool) -> Int {
+        let count = windows.count
+        guard count > 1, columns > 0 else { return index }
+        let column = index % columns
+        let lastRow = (count - 1) / columns
+        if down {
+            if index + columns < count { return index + columns }
+            if index / columns < lastRow { return count - 1 }
+            return column
+        } else {
+            if index - columns >= 0 { return index - columns }
+            return min(count - 1, lastRow * columns + column)
+        }
+    }
+
+    private func card(forIndex index: Int) -> WindowCardView? {
+        let slot = index - visibleStart
+        guard cards.indices.contains(slot), !cards[slot].isHidden, cards[slot].index == index else {
+            return nil
+        }
+        return cards[slot]
     }
 
     /// Keyboard navigation must not be immediately overridden by a stationary
@@ -240,54 +298,59 @@ final class SwitcherView: NSView {
         }
         bar.isHidden = false
 
-        let outerMargin: CGFloat = 40
-        let maxVisible = max(
+        let count = windows.count
+        let columnsThatFit = max(
             1,
-            Int((bounds.width - outerMargin * 2 - barPaddingX * 2 + itemGap) / (itemWidth + itemGap))
+            Int((bounds.width - outerMarginX * 2 - barPaddingX * 2 + itemGap) / (itemWidth + itemGap))
         )
-        visibleCount = max(1, min(windows.count, maxVisible))
-        pageStep = visibleCount
+        columns = min(count, columnsThatFit)
+        let totalRows = (count + columns - 1) / columns
+        let rowsThatFit = max(
+            1,
+            Int((bounds.height - outerMarginY * 2 - barPaddingY * 2 + rowGap) / (itemHeight + rowGap))
+        )
+        visibleRows = min(totalRows, rowsThatFit)
 
-        if selectedIndex < visibleStart {
-            visibleStart = selectedIndex
+        // Scroll by whole rows so the selected row stays visible.
+        let selectedRow = selectedIndex / columns
+        if selectedRow < firstVisibleRow {
+            firstVisibleRow = selectedRow
+        } else if selectedRow >= firstVisibleRow + visibleRows {
+            firstVisibleRow = selectedRow - visibleRows + 1
         }
-        if selectedIndex >= visibleStart + visibleCount {
-            visibleStart = selectedIndex - visibleCount + 1
-        }
-        visibleStart = max(0, min(visibleStart, max(0, windows.count - visibleCount)))
+        firstVisibleRow = max(0, min(firstVisibleRow, totalRows - visibleRows))
+        visibleCount = min(count - visibleStart, visibleRows * columns)
 
-        let barWidth = CGFloat(visibleCount) * itemWidth
-            + CGFloat(max(0, visibleCount - 1)) * itemGap
-            + barPaddingX * 2
-        let barHeight = itemHeight + barPaddingY * 2
+        let gridWidth = CGFloat(columns) * itemWidth + CGFloat(columns - 1) * itemGap
+        let gridHeight = CGFloat(visibleRows) * itemHeight + CGFloat(visibleRows - 1) * rowGap
+        let barWidth = gridWidth + barPaddingX * 2
+        let barHeight = gridHeight + barPaddingY * 2
         let barX = (bounds.width - barWidth) / 2
-        // Sit just above the exact vertical centre. The original bar was
-        // slightly below centre, but the compact strip reads better a little
-        // higher and keeps the current window visible underneath.
+        // Sit just above the exact vertical centre: it reads better and keeps
+        // the current window visible underneath a single-row strip.
         let preferredY = bounds.midY - barHeight / 2 - 8
         let barY = min(max(8, preferredY), bounds.height - barHeight - 8)
         bar.frame = NSRect(x: barX, y: barY, width: barWidth, height: barHeight)
 
+        layoutScrollIndicator(totalRows: totalRows, barSize: bar.frame.size)
         ensureCardCount(visibleCount)
 
         for (slot, card) in cards.enumerated() {
-            guard slot < visibleCount else {
-                card.isHidden = true
-                continue
-            }
             let globalIndex = visibleStart + slot
-            guard globalIndex < windows.count else {
+            guard slot < visibleCount, globalIndex < count else {
                 card.isHidden = true
                 continue
             }
 
+            let row = slot / columns
+            let column = slot % columns
             card.isHidden = false
             card.largeAppIcons = largeAppIcons
             card.appIconBadge = appIconBadge
             card.applyTheme(isDark: isDarkTheme)
             card.frame = NSRect(
-                x: barPaddingX + CGFloat(slot) * (itemWidth + itemGap),
-                y: barPaddingY,
+                x: barPaddingX + CGFloat(column) * (itemWidth + itemGap),
+                y: barPaddingY + CGFloat(row) * (itemHeight + rowGap),
                 width: itemWidth,
                 height: itemHeight
             )
@@ -310,9 +373,33 @@ final class SwitcherView: NSView {
         }
     }
 
+    /// A thin knob on the right edge of the bar, shown only while rows scroll.
+    private func layoutScrollIndicator(totalRows: Int, barSize: NSSize) {
+        guard totalRows > visibleRows else {
+            scrollIndicator.isHidden = true
+            return
+        }
+        scrollIndicator.isHidden = false
+        scrollIndicator.layer?.backgroundColor = (isDarkTheme ? NSColor.white : NSColor.black)
+            .withAlphaComponent(0.35).cgColor
+        let track = barSize.height - barPaddingY * 2
+        let knobHeight = max(24, track * CGFloat(visibleRows) / CGFloat(totalRows))
+        let maxFirstRow = CGFloat(totalRows - visibleRows)
+        let progress = maxFirstRow > 0 ? CGFloat(firstVisibleRow) / maxFirstRow : 0
+        scrollIndicator.frame = NSRect(
+            x: barSize.width - barPaddingX / 2 - 2,
+            y: barPaddingY + (track - knobHeight) * progress,
+            width: 4,
+            height: knobHeight
+        )
+    }
+
+    /// Card views are created once and reused across sessions. Building them
+    /// costs a few milliseconds each the first time a larger grid is needed.
     private func ensureCardCount(_ count: Int) {
         while cards.count < count {
             let card = WindowCardView(frame: .zero)
+            card.isHidden = true
             bar.addSubview(card)
             cards.append(card)
         }

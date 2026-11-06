@@ -6,6 +6,7 @@
 
 ### 新增
 
+- 预览条自动换行：窗口多于一行能放下的数量时自动加行，直到屏幕高度放不下才按整行上下滚动（右侧有滚动指示）；`↑` / `↓` 按行移动。卡片视图复用，选中变化只重绘两张卡片。
 - 缩略图中央应用图标可设置：Appearance → App icon on previews（None / Small / Medium / Large）。
 - `⌘Tab` 会话增加 pending → visible 两阶段：窗口列表、选中项和面板布局在屏幕外准备好，按住 `⌘` 超过 `showDelayMS`（默认 120ms，可设 0–1000）才显示。快速点一下 `⌘Tab` 直接切到上一个窗口，面板完全不出现；延迟期间继续按 `Tab` / `⌘` + 反引号键静默循环，方向键、输入字符或 `Backspace` 立即显示面板。
 - Windows 页新增 `Include all windows that Mission Control shows`（默认开启）：额外列出浮层（layer 3）、有标题或足够大的模态对话框（layer 8）、后台代理 / XPC 服务的可见窗口，以及 NeoHyperSwitch 自己的 Preferences / Setup 窗口；始终排除 Dock、控制中心、通知中心、WindowManager、SystemUIServer、壁纸代理、Spotlight、loginwindow 等系统 UI。所有模式下隐藏菜单栏应用离屏、无标题的辅助窗口。

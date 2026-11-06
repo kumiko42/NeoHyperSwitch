@@ -1,6 +1,6 @@
 # NeoHyperSwitch
 
-NeoHyperSwitch 是一个面向现代 macOS 的**窗口级切换器**。按下 `⌘Tab` 时，它显示一条紧凑的横向窗口预览条，而不是全屏网格；界面和交互参考旧版 HyperSwitch 0.3.10。默认只显示当前可见窗口；Mission Control 会显示的其他窗口（浮层、模态对话框等）默认包含，其他 Space 和最小化窗口可在设置中开启。松开 `⌘` 即可切换到选中的窗口。应用通常以菜单栏图标运行（`LSUIElement`），也可以选择显示 Dock 图标。
+NeoHyperSwitch 是一个面向现代 macOS 的**窗口级切换器**。按下 `⌘Tab` 时，它显示一个紧凑的窗口预览条：窗口不多时是一行，超过一行能放下的数量就自动换行，直到占满屏幕高度后才上下滚动；界面和交互参考旧版 HyperSwitch 0.3.10。默认只显示当前可见窗口；Mission Control 会显示的其他窗口（浮层、模态对话框等）默认包含，其他 Space 和最小化窗口可在设置中开启。松开 `⌘` 即可切换到选中的窗口。应用通常以菜单栏图标运行（`LSUIElement`），也可以选择显示 Dock 图标。
 
 项目此前叫 **HyperSwitch NG**，从 2.0.0 起改名为 **NeoHyperSwitch**。它是 HyperSwitch 的独立重写：使用 Swift 6.4、SwiftPM、AppKit、ScreenCaptureKit、Accessibility 和 CGEventTap，不包含旧版源代码。目标是在 macOS 14 及以上系统上恢复“按窗口切换”的体验，同时解决旧版长期存在的崩溃、预览卡顿和系统兼容问题。本机 macOS 27.0.1 上构建并验证主要流程。
 
@@ -13,7 +13,7 @@ NeoHyperSwitch 是一个面向现代 macOS 的**窗口级切换器**。按下 `�
 - `⌘Tab` 窗口级切换；快速点一下 `⌘Tab` 会直接切到上一个窗口，面板完全不出现；按住 `⌘` 超过显示延迟才显示切换条。`Shift+⌘Tab` 反向切换；`⌘` + 反引号键只切换当前应用的窗口。
 - 切换条出现前有一段 pending 阶段：窗口列表已枚举、选中项已确定、面板已在屏幕外完成布局，但还没有绘制。延迟期间继续按 `Tab` / `⌘` + 反引号键会静默循环；按方向键、输入字符或 `Backspace` 会立即显示面板；`Esc` 取消，`Return` 确认。
 - 面板显示后，单独按一下 `Shift` 后退一个窗口，按住 `Shift` 持续后退。鼠标悬停只有在面板可见后才参与选择。
-- 单行横向预览条：深色半透明（约 0.93 alpha）圆角条内，每个窗口默认约 176pt 宽，标题居中放在预览下方；1470pt 宽屏幕通常可见约 7 个，更多时整行跟随选择水平滚动，没有分页、页码、页脚或网格视图。
+- 自动换行的预览网格：深色半透明（约 0.93 alpha）圆角条内，每个窗口默认约 176pt 宽，标题居中放在预览下方。列数由屏幕宽度决定（1470pt 宽屏幕约 7 列）；窗口多于一行时自动加行，直到屏幕高度放不下，之后按整行上下滚动并跟随选择，条右侧显示细滚动指示。`↑` / `↓` 按行移动（到头时回到另一端的同一列）。
 - 选中项使用浅灰圆角背景，预览带 1px 浅色边框，标题为 semibold；支持 System / Dark / Light 主题。
 - 卡片只显示预览和标题；标题为空时回退到应用名，没有应用图标/应用名行。缩略图中央显示一个小应用图标，缩略图未到时预览区域显示放大的应用图标占位。
 - 输入字符会静默跳到第一个匹配窗口（匹配标题、应用名或 bundle ID）；`Backspace` 编辑缓冲区，没有搜索框或过滤列表。
@@ -194,7 +194,7 @@ CGEventTap（独立线程，.userInteractive）
         ├─ pending：WindowQuery + WindowEnumerator（CGWindowList + bundle-ID MRU）
         │            → 面板在屏幕外完成布局，不绘制
         ├─ showDelay 到期 → panel.reveal()
-        ├─ SwitcherPanel / SwitcherView / WindowCardView：紧凑横向条
+        ├─ SwitcherPanel / SwitcherView / WindowCardView：自动换行的预览网格
         └─ commit → WindowActivator
                      ├─ SkyLight.focus（私有 API，一次事务）
                      └─ 回退：NSRunningApplication.activate + AX raise
@@ -315,7 +315,7 @@ open -n dist/NeoHyperSwitch.app --args --ui-test
 ## 已知限制
 
 - 默认只显示当前屏幕、当前 Space 的可见窗口；最小化、其他 Space、其他屏幕的窗口需在 Windows 页开启对应选项。
-- 单行条一次通常只显示约 7 个窗口，更多窗口靠滚动而非分页；没有网格视图、页码或可见搜索框；输入搜索只跳到第一个匹配，不显示过滤列表。
+- 窗口多到屏幕放不下时按整行滚动，没有页码或可见搜索框；输入搜索只跳到第一个匹配，不显示过滤列表。
 - 用于快速切换的 pending 阶段依赖松开 `⌘` 的事件；如果系统在极短时间内丢弃了该事件，`0.02s` 轮询会兜底提交，但极端情况下仍可能多显示一次面板。
 - Secure Input 开启时事件 tap 收不到按键，macOS 可能回退到原生 `⌘Tab`；应用有意保留系统快捷键，不提供 Carbon 热键兜底。
 - 激活优先使用 SkyLight 私有 API。Apple 未来修改或移除这些符号时，应用会自动回退到公开的 `NSRunningApplication` + AX 路径；回退路径可能稍慢，也可能只能激活所属应用。

@@ -184,9 +184,9 @@ final class SwitcherController {
         case KeyCode.rightArrow:
             move(by: 1)
         case KeyCode.upArrow:
-            move(by: -max(1, view.pageStep))
+            moveVertically(down: false)
         case KeyCode.downArrow:
-            move(by: max(1, view.pageStep))
+            moveVertically(down: true)
         case KeyCode.delete:
             guard !searchBuffer.isEmpty else { return }
             searchBuffer.removeLast()
@@ -551,6 +551,13 @@ final class SwitcherController {
         let normalized = ((selectedIndex + delta) % count + count) % count
         selectedIndex = normalized
         view.selectFromKeyboard(index: normalized)
+    }
+
+    /// ↑ / ↓ move one grid row, wrapping to the same column.
+    private func moveVertically(down: Bool) {
+        guard isOpen, !windows.isEmpty else { return }
+        selectedIndex = view.verticalNeighbor(of: selectedIndex, down: down)
+        view.selectFromKeyboard(index: selectedIndex)
     }
 
     /// Type-to-search in the original switcher is silent: it jumps to the

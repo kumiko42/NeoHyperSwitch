@@ -4,7 +4,7 @@
 
 ## 设计约束
 
-打开路径必须同步且廉价：以 `CGWindowList` 和 `NSWorkspace` 的应用状态为主，不调用 Accessibility 或 ScreenCaptureKit；主线程只负责紧凑横向条的 UI，窗口激活在专用串行队列中执行（AX 超时 0.25 秒），缩略图在后台队列；单个窗口失败不能拖垮整个切换器；并发、缓存、请求时间都有上界；不引入旧版 HyperSwitch 的截图和缓存代码。
+打开路径必须同步且廉价：以 `CGWindowList` 和 `NSWorkspace` 的应用状态为主，不调用 Accessibility 或 ScreenCaptureKit；主线程只负责预览网格的 UI，窗口激活在专用串行队列中执行（AX 超时 0.25 秒），缩略图在后台队列；单个窗口失败不能拖垮整个切换器；并发、缓存、请求时间都有上界；不引入旧版 HyperSwitch 的截图和缓存代码。
 
 ## 入口与生命周期
 
@@ -43,7 +43,7 @@ CGEventTap（独立线程，.userInteractive）
           │   ├─ SwitcherPanel.prepare + SwitcherView 布局（屏幕外，不绘制）
           │   └─ ThumbnailService.beginInteractiveSession（异步）
           ├─ showDelay 到期 → panel.reveal()（visible 阶段）
-          ├─ SwitcherPanel → SwitcherView → WindowCardView（单行横条）
+          ├─ SwitcherPanel → SwitcherView → WindowCardView（自动换行网格）
           └─ commit → WindowActivator
                        ├─ SkyLight.focus（私有 API，一次 WindowServer 事务）
                        └─ 回退：NSRunningApplication.activate + AX raise
@@ -86,7 +86,7 @@ CGEventTap（独立线程，.userInteractive）
 
 - 面板尚未显示时，`Tab` 和 `⌘` + 反引号键属于“静默循环键”，只移动选择，不揭示面板；方向键、可打印字符、`Backspace` 会先 `revealPanel()`。`Esc` 和 `Return` 属于提交/取消键，不强制揭示。
 - 带 Command：`Tab` 前后移动，当前应用键（`` ` ``）前后移动，`Esc` 取消，其他非 Control/Option 的可打印字符进入静默搜索；其他 Command 组合键被吞掉。
-- 不带 Command：`Esc` 取消，`Return` / 小键盘 Enter 提交，`Tab` 前后移动，单独 Shift 后退并支持长按重复，`←` / `→` 移动一个卡片，`↑` / `↓` 移动 `pageStep` 个卡片，Delete 删除搜索字符。
+- 不带 Command：`Esc` 取消，`Return` / 小键盘 Enter 提交，`Tab` 前后移动，单独 Shift 后退并支持长按重复，`←` / `→` 移动一个卡片，`↑` / `↓` 按网格行移动（`SwitcherView.verticalNeighbor(of:down:)`，到头时回到另一端同一列，最后一行不满时取最后一个），Delete 删除搜索字符。
 - 输入字符追加到最多 64 个字符的 `searchBuffer`，并静默跳到第一个匹配窗口（标题、应用名、bundle ID）；没有可见输入框，也没有过滤后的列表。
 - `commitOnCommandRelease` 只在快捷键打开时为 true。标志位变化由 tap 的 `flagsChanged` 主路径处理；另有一个 0.02 秒轮询作为安全网（延迟 0.12 秒启动），防止面板打开前或 tap 重启时丢失松键事件。
 - `commit` 不再有激活延迟：先 `close()`（停止轮询、取消 reveal、隐藏面板、结束会话 activity），然后立即调用 `WindowActivator.activate(target)`；本应用自己的窗口走 `WindowPresenter.bringToFront`。切换后 1.2 秒再预取一次缩略图。
@@ -113,7 +113,7 @@ CGEventTap（独立线程，.userInteractive）
 
 `AppOrderTracker.orderedPIDs(frontmost:running:bundleIDs:)` 的 `bundleIDs` 映射由枚举器在解析 `NSRunningApplication` 时顺手填好。旧实现为了查持久化 bundle-ID MRU，会对每个记住的应用调用一次 `NSRunningApplication.runningApplications(withBundleIdentifier:)`（最多 64 次，约 15ms 一次打开）；现在这个热路径只做字典查找。
 
-## 4. 界面：紧凑横向条
+## 4. 界面：自动换行的预览网格
 
 `SwitcherPanel` 是无边框非激活 `NSPanel`：`.borderless + .nonactivatingPanel`，`canBecomeKey` / `canBecomeMain` 为 `false`；层级 `.popUpMenu`，加入所有 Space 并支持全屏辅助窗口；透明、无系统阴影；直接设置 `alphaValue = 1`，不使用 `NSAnimationContext` 做显示，避免 accessory app 的后台 animator 把面板留在 alpha 0。它设置 `sharingType = .none`，因此默认不会出现在系统截图/屏幕共享画面中；`--ui-test` 通过视图渲染生成面板截图。隐藏动画可选 None / Fade，Fade 带 0.2 秒兜底 `orderOut`。
 
@@ -122,7 +122,8 @@ CGEventTap（独立线程，.userInteractive）
 `SwitcherView` 是全屏透明点击层，条外点击取消；没有全屏压暗，也没有搜索框、页脚或页码。横条位于屏幕水平中央，垂直位置略高于屏幕中心（`midY - barHeight/2 - 8`，约 49–50%，带边界钳制）：
 
 - 卡片默认 176pt 宽、约 156pt 高，间距 14pt，横条内边距 30pt / 24pt；1470pt 屏幕通常显示 7 个。缩略图尺寸设置可在 120–240pt 之间调整卡片宽度。
-- 可见数量由屏幕宽度计算；选中项移出可视范围时调整 `visibleStart`，整行水平滚动，不分页；滚轮也改变选择并重置 hover gate。`pageStep` 等于当前可见数量。
+- 列数 = 屏幕宽度（左右各留 40pt）能放下的卡片数，且不超过窗口数；行数 = 需要的行数与屏幕高度（上下各留 56pt，避开菜单栏和 Dock）能放下的行数中较小者。窗口多于可见格数时按整行滚动（`firstVisibleRow`），保证选中行可见，条右侧显示 4pt 宽的滚动指示。最后一行不满时左对齐，保证上下移动列对齐。滚轮逐个改变选择并重置 hover gate。
+- 性能：卡片视图是复用池，第一次需要更多格子时才创建，之后不再分配；选中项变化但不需要滚动时，`select(index:)` 只重绘新旧两张卡片，不重新布局整个网格。
 - 横条和选中样式支持 System / Dark / Light 主题；深色主题为白色 0.09、alpha 0.93 的圆角矩形，选中项浅灰圆角背景，预览 1px 浅色边框，标题 semibold。浅色主题使用对应的浅色背景和深色标题。
 - 卡片只包含预览和居中的标题，标题为空时使用 `WindowInfo.displayTitle`（回退应用名）；没有应用图标/应用名行。缩略图有内容时，中央叠一个应用图标，大小由 `AppSettings.appIconBadge`（None / Small / Medium / Large）决定；缩略图未到时，预览区域显示放大的应用图标占位，可切换大图标；长标题有 tooltip。
 - hover 使用 40ms `Timer` 轮询全局指针位置，移动阈值 16pt；键盘/滚轮导航会重置 hover gate，避免静止指针或 1px 抖动抢走键盘选择。`SwitcherController.select(index:)` 还有 `isPanelVisible` 守卫，pending 阶段悬停不算数。鼠标点击仍由卡片直接激活。
@@ -229,7 +230,7 @@ Sources/NeoHyperSwitch/
   Switcher/
     SwitcherController.swift   pending → visible 状态机、键盘、搜索、提交
     SwitcherPanel.swift        非激活面板、prepare / reveal / hide
-    SwitcherView.swift         紧凑横条、滚动、40ms 悬停轮询
+    SwitcherView.swift         自动换行网格、整行滚动、40ms 悬停轮询
     WindowCardView.swift       预览 + 标题、选中样式、应用图标占位
   System/
     HotKeyTap.swift            CGEventTap 线程、快捷键匹配、事件排队
@@ -270,7 +271,7 @@ docs/ARCHITECTURE.md            本文
 
 - 不要在 `WindowEnumerator.snapshot` 里加入 Accessibility 或 ScreenCaptureKit 调用；打开路径必须保持同步。
 - 保持 pending → visible 两阶段：准备面板时不要 `orderFront`，否则快速 `⌘Tab` 会重新出现闪烁。
-- 横条保持单行、固定卡片宽度和跟随选择滚动；不要重新引入网格、分页或常驻搜索框。
+- 网格保持固定卡片宽度、先换行后整行滚动、跟随选择；不要引入分页、页码或常驻搜索框。
 - hover 修改继续走 40ms 指针轮询和移动阈值，并保留 `isPanelVisible` 守卫。
 - 新缩略图抓取继续走 `stateQueue`、4 并发、5/2 秒超时和 token 校验，不要绕过。
 - 单窗口错误不要升级为全局失败；保留其他窗口的抓取。
