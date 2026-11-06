@@ -2,17 +2,17 @@
 import PackageDescription
 
 let package = Package(
-    name: "HyperSwitch",
+    name: "NeoHyperSwitch",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "HyperSwitch", targets: ["HyperSwitch"])
+        .executable(name: "NeoHyperSwitch", targets: ["NeoHyperSwitch"])
     ],
     targets: [
         .executableTarget(
-            name: "HyperSwitch",
-            path: "Sources/HyperSwitch",
+            name: "NeoHyperSwitch",
+            path: "Sources/NeoHyperSwitch",
             swiftSettings: [
                 .swiftLanguageMode(.v5)
             ]

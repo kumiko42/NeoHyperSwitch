@@ -7,7 +7,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
 
     // General
     private let runInBackground = NSButton(
-        checkboxWithTitle: "Run HyperSwitch in the background",
+        checkboxWithTitle: "Run NeoHyperSwitch in the background",
         target: nil,
         action: nil
     )
@@ -63,7 +63,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "HyperSwitch Preferences"
+        window.title = "NeoHyperSwitch Preferences"
         window.isReleasedWhenClosed = false
         window.center()
         super.init(window: window)
@@ -125,7 +125,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         runInBackground.action = #selector(runInBackgroundChanged)
 
         let backgroundHint = NSTextField(
-            wrappingLabelWithString: "If enabled, HyperSwitch keeps running in the background and is automatically started when you log in."
+            wrappingLabelWithString: "If enabled, NeoHyperSwitch keeps running in the background and is automatically started when you log in."
         )
         backgroundHint.font = .systemFont(ofSize: 11)
         backgroundHint.textColor = .secondaryLabelColor
@@ -322,7 +322,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
             button.alignment = .left
         }
         let dockRow = row(
-            leading: NSTextField(labelWithString: "Show HyperSwitch in"),
+            leading: NSTextField(labelWithString: "Show NeoHyperSwitch in"),
             trailing: NSStackView(views: [showInDock, showInMenuBar])
         )
 
@@ -361,7 +361,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         let icon = NSImageView()
         icon.image = NSImage(
             systemSymbolName: "rectangle.on.rectangle",
-            accessibilityDescription: "HyperSwitch"
+            accessibilityDescription: "NeoHyperSwitch"
         )
         icon.contentTintColor = .controlAccentColor
         icon.imageScaling = .scaleProportionallyUpOrDown
@@ -369,7 +369,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         icon.widthAnchor.constraint(equalToConstant: 64).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 64).isActive = true
 
-        let title = NSTextField(labelWithString: "HyperSwitch")
+        let title = NSTextField(labelWithString: "NeoHyperSwitch")
         title.font = .systemFont(ofSize: 22, weight: .bold)
 
         aboutVersion.font = .systemFont(ofSize: 12)
@@ -380,7 +380,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         copyright.textColor = .secondaryLabelColor
 
         let description = NSTextField(
-            wrappingLabelWithString: "A maintained, independent HyperSwitch reimplementation for macOS 14 and later. The original HyperSwitch was created by Christian Baumgart. This build is MIT-licensed and does not include the original source code."
+            wrappingLabelWithString: "A maintained, independent reimplementation of HyperSwitch for macOS 14 and later. The original HyperSwitch was created by Christian Baumgart. This build is MIT-licensed and does not include the original source code."
         )
         description.font = .systemFont(ofSize: 12)
         description.textColor = .secondaryLabelColor
@@ -436,9 +436,9 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         currentAppEnabled.state = settings.currentAppEnabled ? .on : .off
         currentAppModifiersPopup.selectItem(at: modifierIndex(settings.currentAppModifiers))
         currentAppModifiersPopup.isEnabled = settings.currentAppEnabled
-        delayField.stringValue = "\(settings.activationDelayMS)"
+        delayField.stringValue = "\(settings.showDelayMS)"
         delayField.isEnabled = true
-        delayStepper.integerValue = settings.activationDelayMS
+        delayStepper.integerValue = settings.showDelayMS
         screenPopup.selectItem(at: settings.screenChoice.rawValue)
         includeSpaces.state = settings.includeOffscreenWindows ? .on : .off
         includeScreens.state = settings.includeOtherScreens ? .on : .off
@@ -483,13 +483,13 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func applyDelay() {
-        AppSettings.shared.activationDelayMS = delayStepper.integerValue
-        delayField.stringValue = "\(AppSettings.shared.activationDelayMS)"
+        AppSettings.shared.showDelayMS = delayStepper.integerValue
+        delayField.stringValue = "\(AppSettings.shared.showDelayMS)"
     }
 
     private func loadDelay() {
-        delayField.stringValue = "\(AppSettings.shared.activationDelayMS)"
-        delayStepper.integerValue = AppSettings.shared.activationDelayMS
+        delayField.stringValue = "\(AppSettings.shared.showDelayMS)"
+        delayStepper.integerValue = AppSettings.shared.showDelayMS
     }
 
     @objc private func runInBackgroundChanged() {

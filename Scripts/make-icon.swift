@@ -4,7 +4,7 @@ import Foundation
 
 // Draws a simple, original HyperSwitch icon. Run from the repository root:
 //   swift Scripts/make-icon.swift
-// The generated Resources/HyperSwitch.icns is copied into the app by build.sh.
+// The generated Resources/NeoHyperSwitch.icns is copied into the app by build.sh.
 
 let outputDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 let buildDirectory = outputDirectory.appendingPathComponent("build", isDirectory: true)
@@ -106,7 +106,7 @@ resample.arguments = [
 try resample.run()
 resample.waitUntilExit()
 
-let outputURL = outputDirectory.appendingPathComponent("Resources/HyperSwitch.icns")
+let outputURL = outputDirectory.appendingPathComponent("Resources/NeoHyperSwitch.icns")
 let convert = Process()
 convert.executableURL = URL(fileURLWithPath: "/usr/bin/sips")
 convert.arguments = ["-s", "format", "icns", normalizedURL.path, "--out", outputURL.path]
@@ -116,6 +116,6 @@ convert.waitUntilExit()
 if FileManager.default.fileExists(atPath: outputURL.path) {
     print("Wrote \(outputURL.path)")
 } else {
-    print("Failed to write Resources/HyperSwitch.icns")
+    print("Failed to write Resources/NeoHyperSwitch.icns")
     exit(1)
 }

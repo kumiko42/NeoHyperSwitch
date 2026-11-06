@@ -495,7 +495,7 @@ final class SwitcherController {
         Log.info("Activating window \(target.id) of \(target.appName): \(target.displayTitle) (index \(targetIndex))")
 
         // Let the panel leave the screen before the target app activates.
-        let activationDelay = Double(AppSettings.shared.activationDelayMS) / 1000.0
+        let activationDelay = 0.0
         DispatchQueue.main.asyncAfter(deadline: .now() + activationDelay) {
             WindowActivator.activate(target)
         }

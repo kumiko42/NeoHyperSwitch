@@ -67,7 +67,11 @@ enum HideAnimation: Int, CaseIterable {
 @MainActor
 final class AppSettings {
     static let shared = AppSettings()
-    static let changedNotification = Notification.Name("HyperSwitchSettingsChanged")
+    static let changedNotification = Notification.Name("NeoHyperSwitchSettingsChanged")
+
+    /// Bundle identifier used before the NeoHyperSwitch rename. Its
+    /// preferences are imported once on first launch.
+    static let legacyBundleID = "com.hyperswitch.ng"
 
     private enum Key {
         static let includeOffscreen = "includeOffscreenWindows"
@@ -81,7 +85,9 @@ final class AppSettings {
         static let currentAppEnabled = "currentAppEnabled"
         static let currentAppModifiers = "currentAppModifiers"
         static let currentAppKeyCode = "currentAppKeyCode"
-        static let activationDelayMS = "activationDelayMS"
+        static let showDelayMS = "switcherShowDelayMS"
+        static let includeAllWindows = "includeAllWindows"
+        static let migratedLegacyDefaults = "migratedLegacyDefaults"
         static let screenChoice = "screenChoice"
         static let shiftCyclesBackwards = "shiftCyclesBackwards"
         static let showInDock = "showInDock"
@@ -109,7 +115,8 @@ final class AppSettings {
             Key.currentAppEnabled: true,
             Key.currentAppModifiers: NSEvent.ModifierFlags.command.rawValue,
             Key.currentAppKeyCode: 50,
-            Key.activationDelayMS: 60,
+            Key.showDelayMS: 120,
+            Key.includeAllWindows: true,
             Key.screenChoice: ScreenChoice.active.rawValue,
             Key.shiftCyclesBackwards: true,
             Key.showInDock: false,
@@ -212,9 +219,20 @@ final class AppSettings {
         set { set(Key.currentAppKeyCode, Int(newValue)) }
     }
 
-    var activationDelayMS: Int {
-        get { defaults.integer(forKey: Key.activationDelayMS) }
-        set { set(Key.activationDelayMS, min(1000, max(0, newValue))) }
+    /// How long ⌘Tab must be held before the switcher panel appears. A
+    /// quicker ⌘Tab tap switches straight to the previous window without the
+    /// panel ever being drawn, which removes the "flash" on fast switches.
+    var showDelayMS: Int {
+        get { defaults.integer(forKey: Key.showDelayMS) }
+        set { set(Key.showDelayMS, min(1000, max(0, newValue))) }
+    }
+
+    /// Mission Control parity: also list windows of background-only agents,
+    /// floating/modal dialogs that have a title, and NeoHyperSwitch's own
+    /// windows (Preferences, Setup).
+    var includeAllWindows: Bool {
+        get { defaults.bool(forKey: Key.includeAllWindows) }
+        set { set(Key.includeAllWindows, newValue) }
     }
 
     var screenChoice: ScreenChoice {
@@ -270,7 +288,8 @@ final class AppSettings {
             Key.currentAppEnabled,
             Key.currentAppModifiers,
             Key.currentAppKeyCode,
-            Key.activationDelayMS,
+            Key.showDelayMS,
+            Key.includeAllWindows,
             Key.screenChoice,
             Key.shiftCyclesBackwards,
             Key.showInDock,
@@ -285,6 +304,30 @@ final class AppSettings {
         defaults.removeObject(forKey: "appOrderBundleIDs")
         registerDefaults()
         NotificationCenter.default.post(name: Self.changedNotification, object: nil)
+    }
+
+    /// Copies preferences written by the app before it was renamed (bundle ID
+    /// `com.hyperswitch.ng`). Runs once; the legacy domain is left untouched.
+    func migrateLegacyDefaultsIfNeeded() {
+        guard !defaults.bool(forKey: Key.migratedLegacyDefaults) else { return }
+        defaults.set(true, forKey: Key.migratedLegacyDefaults)
+        guard let legacy = defaults.persistentDomain(forName: Self.legacyBundleID) else { return }
+
+        let carried: Set<String> = [
+            Key.includeOffscreen, Key.includeOtherScreens, Key.thumbnailQuality,
+            Key.thumbnailSize, Key.excludedBundleIDs, Key.completedOnboarding,
+            Key.allWindowsModifiers, Key.allWindowsEnabled, Key.currentAppEnabled,
+            Key.currentAppModifiers, Key.currentAppKeyCode, Key.screenChoice,
+            Key.shiftCyclesBackwards, Key.showInDock, Key.showInMenuBar,
+            Key.showLargeAppIcons, Key.appearanceTheme, Key.hideAnimation,
+            "appOrderBundleIDs"
+        ]
+        var count = 0
+        for (key, value) in legacy where carried.contains(key) {
+            defaults.set(value, forKey: key)
+            count += 1
+        }
+        Log.info("Imported \(count) preferences from \(Self.legacyBundleID)")
     }
 
     private func set(_ key: String, _ value: Any) {

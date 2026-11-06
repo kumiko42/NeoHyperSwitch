@@ -92,7 +92,7 @@ final class HotKeyTap: @unchecked Sendable {
             place: .headInsertEventTap,
             options: .defaultTap,
             eventsOfInterest: mask,
-            callback: hyperSwitchEventTapCallback,
+            callback: eventTapCallback,
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
             Log.error("CGEvent.tapCreate failed. \(Permissions.snapshotDescription())")
@@ -128,7 +128,7 @@ final class HotKeyTap: @unchecked Sendable {
                 CFRunLoopRun()
             }
         }
-        thread.name = "com.hyperswitch.ng.event-tap"
+        thread.name = "io.github.kumiko42.neohyperswitch.event-tap"
         thread.qualityOfService = .userInteractive
         thread.start()
         return true
@@ -385,7 +385,7 @@ enum KeyCode {
     static let upArrow: Int64 = 126
 }
 
-private func hyperSwitchEventTapCallback(
+private func eventTapCallback(
     proxy: CGEventTapProxy,
     type: CGEventType,
     event: CGEvent,

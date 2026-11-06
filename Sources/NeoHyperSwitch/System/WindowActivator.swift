@@ -14,7 +14,7 @@ import CoreGraphics
 /// never be able to freeze the event tap or the status-bar UI thread.
 enum WindowActivator {
     private static let queue = DispatchQueue(
-        label: "com.hyperswitch.ng.window-activator",
+        label: "io.github.kumiko42.neohyperswitch.window-activator",
         qos: .userInitiated
     )
 

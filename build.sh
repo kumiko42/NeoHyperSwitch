@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 CONFIG="${CONFIG:-release}"
-APP_NAME="HyperSwitch"
+APP_NAME="NeoHyperSwitch"
 APP="dist/${APP_NAME}.app"
 
 echo "==> Building ${APP_NAME} (${CONFIG})"

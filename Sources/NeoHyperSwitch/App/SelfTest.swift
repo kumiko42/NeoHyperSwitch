@@ -2,8 +2,8 @@ import AppKit
 import ApplicationServices
 
 /// A headless diagnostic mode used by the build/test workflow:
-///   open -n dist/HyperSwitch.app --args --self-test
-/// It writes a report and a sample thumbnail to ~/Library/Logs/HyperSwitch/.
+///   open -n dist/NeoHyperSwitch.app --args --self-test
+/// It writes a report and a sample thumbnail to ~/Library/Logs/NeoHyperSwitch/.
 @MainActor
 enum SelfTest {
     static func run(
@@ -12,7 +12,7 @@ enum SelfTest {
         tapStarted: Bool
     ) {
         var lines: [String] = []
-        lines.append("HyperSwitch self-test")
+        lines.append("NeoHyperSwitch self-test")
         lines.append("date: \(ISO8601DateFormatter().string(from: Date()))")
         lines.append("bundle: \(Bundle.main.bundlePath)")
         lines.append("permissions: \(Permissions.snapshotDescription())")
@@ -102,7 +102,7 @@ enum SelfTest {
     static var logDirectory: URL {
         let base = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library")
-        let directory = base.appendingPathComponent("Logs/HyperSwitch", isDirectory: true)
+        let directory = base.appendingPathComponent("Logs/NeoHyperSwitch", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
     }

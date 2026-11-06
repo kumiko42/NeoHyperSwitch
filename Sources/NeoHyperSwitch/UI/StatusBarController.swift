@@ -22,10 +22,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         if let button = statusItem.button {
             button.image = NSImage(
                 systemSymbolName: "rectangle.on.rectangle",
-                accessibilityDescription: "HyperSwitch"
+                accessibilityDescription: "NeoHyperSwitch"
             )
             button.image?.isTemplate = true
-            button.toolTip = "HyperSwitch"
+            button.toolTip = "NeoHyperSwitch"
         }
 
         menu.delegate = self
@@ -36,11 +36,11 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         self.warning = warning
         guard let button = statusItem.button else { return }
         let symbol = warning ? "exclamationmark.triangle.fill" : "rectangle.on.rectangle"
-        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "HyperSwitch")
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "NeoHyperSwitch")
         button.image?.isTemplate = true
         button.toolTip = warning
-            ? "HyperSwitch needs permissions"
-            : "HyperSwitch"
+            ? "NeoHyperSwitch needs permissions"
+            : "NeoHyperSwitch"
     }
 
     func setVisible(_ visible: Bool) {
@@ -138,7 +138,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
 
         let aboutItem = NSMenuItem(
-            title: "About HyperSwitch",
+            title: "About NeoHyperSwitch",
             action: #selector(aboutAction),
             keyEquivalent: ""
         )
@@ -146,7 +146,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(aboutItem)
 
         let quitItem = NSMenuItem(
-            title: "Quit HyperSwitch",
+            title: "Quit NeoHyperSwitch",
             action: #selector(quitAction),
             keyEquivalent: "q"
         )
@@ -210,7 +210,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     @objc private func aboutAction() {
         NSApp.activate()
         NSApp.orderFrontStandardAboutPanel(options: [
-            .applicationName: "HyperSwitch",
+            .applicationName: "NeoHyperSwitch",
             .applicationVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0",
             .credits: NSAttributedString(
                 string: "A modern, maintained reimplementation of HyperSwitch.\nOriginal HyperSwitch by Christian Baumgart."

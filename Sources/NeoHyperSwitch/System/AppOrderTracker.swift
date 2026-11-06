@@ -72,7 +72,7 @@ final class AppOrderTracker {
         }
 
         // Persisted bundle-ID MRU is the closest match to the original
-        // HyperSwitch's application order across launches.
+        // NeoHyperSwitch's application order across launches.
         for bundleID in orderedBundleIDs {
             guard
                 let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first,

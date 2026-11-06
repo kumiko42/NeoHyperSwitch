@@ -4,7 +4,7 @@ build:
 	./build.sh
 
 run: build
-	open "dist/HyperSwitch.app"
+	open "dist/NeoHyperSwitch.app"
 
 debug:
 	swift build

@@ -21,9 +21,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.shared = self
         settings.registerDefaults()
+        settings.migrateLegacyDefaultsIfNeeded()
         CrashReporter.install()
 
-        Log.info("HyperSwitch launching. \(Permissions.snapshotDescription())")
+        Log.info("NeoHyperSwitch launching. \(Permissions.snapshotDescription())")
         Log.info("Bundle: \(Bundle.main.bundlePath)")
         if NSWorkspace.shared.runningApplications.contains(where: {
             $0.bundleIdentifier == "com.bahoom.HyperSwitch"
@@ -101,7 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
         }
         workspaceObservers.removeAll()
-        Log.info("HyperSwitch terminated")
+        Log.info("NeoHyperSwitch terminated")
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -110,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
-            guard url.scheme == "hyperswitch-ng" else { continue }
+            guard url.scheme == "neohyperswitch" else { continue }
             switch url.host {
             case "show":
                 switcher.showProgrammatically()
@@ -267,7 +268,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowFilters?.show()
     }
 
-    private func recheckPermissions() {
+    func recheckPermissions() {
         let started = hotKeyTap.start()
         if !started && Permissions.accessibility {
             hotKeyTap.restart()
@@ -298,7 +299,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Log.error("Launch at login change failed: \(error.localizedDescription)")
             showAlert(
                 title: "Could not change launch at login",
-                message: "\(error.localizedDescription)\n\nIf HyperSwitch is running from a build folder, move HyperSwitch.app to /Applications and try again."
+                message: "\(error.localizedDescription)\n\nIf NeoHyperSwitch is running from a build folder, move NeoHyperSwitch.app to /Applications and try again."
             )
         }
         statusBar.refresh()

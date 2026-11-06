@@ -21,7 +21,7 @@ final class ThumbnailService: @unchecked Sendable {
     }
 
     private let stateQueue = DispatchQueue(
-        label: "com.hyperswitch.ng.thumbnails.state",
+        label: "io.github.kumiko42.neohyperswitch.thumbnails.state",
         qos: .userInitiated
     )
 

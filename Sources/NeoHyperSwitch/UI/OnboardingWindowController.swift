@@ -16,7 +16,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "HyperSwitch Setup"
+        window.title = "NeoHyperSwitch Setup"
         window.isReleasedWhenClosed = false
         window.center()
         super.init(window: window)
@@ -45,7 +45,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         update(statusLabel: inputStatus, granted: Permissions.inputMonitoring)
 
         if Permissions.accessibility && Permissions.screenRecording {
-            summaryLabel.stringValue = "All required permissions are granted. If ⌘Tab does not work yet, relaunch HyperSwitch once."
+            summaryLabel.stringValue = "All required permissions are granted. If ⌘Tab does not work yet, relaunch NeoHyperSwitch once."
             summaryLabel.textColor = .systemGreen
         } else {
             summaryLabel.stringValue = "Accessibility is required for ⌘Tab and window activation. Screen Recording is required for live previews. macOS may ask for Touch ID or your password when you enable these switches. Input Monitoring is optional on most systems but can help older macOS builds deliver the event tap."
@@ -65,7 +65,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         let icon = NSImageView()
         icon.image = NSImage(
             systemSymbolName: "rectangle.on.rectangle",
-            accessibilityDescription: "HyperSwitch"
+            accessibilityDescription: "NeoHyperSwitch"
         )
         icon.contentTintColor = .controlAccentColor
         icon.imageScaling = .scaleProportionallyUpOrDown
@@ -73,7 +73,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         icon.widthAnchor.constraint(equalToConstant: 52).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 52).isActive = true
 
-        let title = NSTextField(labelWithString: "Welcome to HyperSwitch")
+        let title = NSTextField(labelWithString: "Welcome to NeoHyperSwitch")
         title.font = .systemFont(ofSize: 21, weight: .bold)
 
         let subtitle = NSTextField(wrappingLabelWithString: "A fast, maintained window switcher for macOS.")
@@ -119,7 +119,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
 
         let recheckButton = NSButton(title: "Recheck", target: self, action: #selector(recheck))
         recheckButton.bezelStyle = .rounded
-        let relaunchButton = NSButton(title: "Relaunch HyperSwitch", target: self, action: #selector(relaunch))
+        let relaunchButton = NSButton(title: "Relaunch NeoHyperSwitch", target: self, action: #selector(relaunch))
         relaunchButton.bezelStyle = .rounded
         let doneButton = NSButton(title: "Done", target: self, action: #selector(done))
         doneButton.bezelStyle = .rounded

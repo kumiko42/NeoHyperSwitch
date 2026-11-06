@@ -2,8 +2,8 @@ import Foundation
 import os
 
 enum Log {
-    private static let subsystem = Bundle.main.bundleIdentifier ?? "com.hyperswitch.ng"
-    private static let logger = Logger(subsystem: subsystem, category: "HyperSwitch")
+    private static let subsystem = Bundle.main.bundleIdentifier ?? "io.github.kumiko42.neohyperswitch"
+    private static let logger = Logger(subsystem: subsystem, category: "NeoHyperSwitch")
 
     static func debug(_ message: String) {
         logger.debug("\(message, privacy: .public)")
@@ -25,7 +25,7 @@ enum Log {
 final class FileLogger: @unchecked Sendable {
     static let shared = FileLogger()
 
-    private let queue = DispatchQueue(label: "com.hyperswitch.ng.file-log", qos: .utility)
+    private let queue = DispatchQueue(label: "io.github.kumiko42.neohyperswitch.file-log", qos: .utility)
     private let crashLock = NSLock()
     private let fileURL: URL
     private let maxBytes = 1_024 * 1_024
@@ -33,9 +33,9 @@ final class FileLogger: @unchecked Sendable {
     private init() {
         let base = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library")
-        let directory = base.appendingPathComponent("Logs/HyperSwitch", isDirectory: true)
+        let directory = base.appendingPathComponent("Logs/NeoHyperSwitch", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        fileURL = directory.appendingPathComponent("HyperSwitch.log")
+        fileURL = directory.appendingPathComponent("NeoHyperSwitch.log")
     }
 
     func write(_ message: String) {
