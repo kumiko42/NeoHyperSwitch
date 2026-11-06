@@ -7,6 +7,13 @@ final class WindowCardView: NSView {
     private(set) var index: Int = -1
     private(set) var windowID: CGWindowID = 0
     var largeAppIcons = false
+    var appIconBadge: AppIconBadge = .medium {
+        didSet {
+            guard appIconBadge != oldValue else { return }
+            setThumbnail(thumbnailView.image)
+            needsLayout = true
+        }
+    }
     private var isDarkTheme = true
     private var isSelected = false
     private var currentAppIcon: NSImage?
@@ -94,7 +101,7 @@ final class WindowCardView: NSView {
             thumbnailView.isHidden = false
             placeholderIcon.isHidden = true
             appIconOverlay.image = icon
-            appIconOverlay.isHidden = icon == nil
+            appIconOverlay.isHidden = icon == nil || appIconBadge == .hidden
         } else {
             thumbnailView.image = nil
             thumbnailView.isHidden = true
@@ -152,7 +159,7 @@ final class WindowCardView: NSView {
             dx: max(0, thumbnailBackground.bounds.width * (largeAppIcons ? 0.22 : 0.34)),
             dy: max(0, thumbnailBackground.bounds.height * (largeAppIcons ? 0.20 : 0.32))
         )
-        let overlaySize = min(34, max(20, thumbnailBackground.bounds.width * 0.19))
+        let overlaySize = appIconBadge.size(forPreviewWidth: thumbnailBackground.bounds.width) ?? 0
         appIconOverlay.frame = NSRect(
             x: (thumbnailBackground.bounds.width - overlaySize) / 2,
             y: (thumbnailBackground.bounds.height - overlaySize) / 2,

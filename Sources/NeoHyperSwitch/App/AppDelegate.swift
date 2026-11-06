@@ -20,7 +20,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.shared = self
         settings.registerDefaults()
-        settings.migrateLegacyDefaultsIfNeeded()
         CrashReporter.install()
         ProcessPriority.start()
 

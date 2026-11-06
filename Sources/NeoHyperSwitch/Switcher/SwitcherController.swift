@@ -30,6 +30,8 @@ final class SwitcherController {
     /// The panel is actually on screen.
     private var isPanelVisible = false
     private var revealWorkItem: DispatchWorkItem?
+    private var needsLayout = false
+    private var sessionScreen: NSScreen?
     private var sessionStartedAt: TimeInterval = 0
     private var commitOnCommandRelease = false
     private var commandReleaseTimer: Timer?
@@ -152,8 +154,8 @@ final class SwitcherController {
 
         if isCurrentAppKey {
             // Repeating ⌘` (or the configured modifier + `) cycles, exactly
-            // like repeating ⌘Tab.
-            move(by: data.hasShift ? -1 : 1)
+            // like repeating ⌘Tab, including the Shift setting and debounce.
+            handleTabKey(backwards: data.hasShift)
             return
         }
 
@@ -371,25 +373,25 @@ final class SwitcherController {
         if commitOnCommandRelease {
             startCommandReleaseMonitor()
         }
+        // Covers the pending phase too: clicking another window before the
+        // panel appears must cancel instead of switching on ⌘ release.
+        startGlobalClickMonitor()
 
-        // Lay everything out off screen now, so revealing the panel later is
-        // a single order-front with nothing left to compute.
-        panel.prepare(on: screen)
-        view.frame = panel.contentView?.bounds ?? NSRect(origin: .zero, size: screen.frame.size)
-        view.beginSession()
-        view.setItemWidth(CGFloat(AppSettings.shared.thumbnailSize))
-        view.largeAppIcons = AppSettings.shared.showLargeAppIcons
-        view.setTheme(AppSettings.shared.appearanceTheme)
         if commitOnCommandRelease,
            AppSettings.shared.shiftCyclesBackwards,
            NSEvent.modifierFlags.contains(.shift) {
             startShiftRepeatTimer()
         }
-        view.update(
-            windows: windows,
-            selectedIndex: selectedIndex,
-            images: images
-        )
+
+        // Laying out the strip costs 10–60 ms. Do it on the next run-loop
+        // turn instead of right now: if ⌘ was already released (a quick tap),
+        // that event is processed first and the switch happens without any
+        // layout at all. Otherwise the layout is ready long before the reveal.
+        sessionScreen = screen
+        needsLayout = true
+        DispatchQueue.main.async { [weak self] in
+            self?.layoutPanelIfNeeded()
+        }
         let afterLayout = ProcessInfo.processInfo.systemUptime
 
         thumbnailService.setBackingScale(screen.backingScaleFactor)
@@ -397,13 +399,12 @@ final class SwitcherController {
         thumbnailService.beginInteractiveSession(windows: snapshot)
 
         Log.info(String(
-            format: "Session started with %d windows on %@, selected=%d, prepared in %.1fms (snapshot=%.1f layout=%.1f), reveal in %.0fms",
+            format: "Session started with %d windows on %@, selected=%d, prepared in %.1fms (snapshot=%.1f), reveal in %.0fms",
             snapshot.count,
             screen.localizedName,
             selectedIndex,
             (afterLayout - startedAt) * 1000,
             (afterSnapshot - startedAt) * 1000,
-            (afterLayout - afterSnapshot) * 1000,
             revealDelay * 1000
         ))
 
@@ -420,15 +421,31 @@ final class SwitcherController {
         }
     }
 
+    /// Lays the strip out off screen for the current session (once).
+    private func layoutPanelIfNeeded() {
+        guard isOpen, needsLayout, let screen = sessionScreen else { return }
+        needsLayout = false
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        panel.prepare(on: screen)
+        view.frame = panel.contentView?.bounds ?? NSRect(origin: .zero, size: screen.frame.size)
+        view.beginSession()
+        view.setItemWidth(CGFloat(AppSettings.shared.thumbnailSize))
+        view.largeAppIcons = AppSettings.shared.showLargeAppIcons
+        view.appIconBadge = AppSettings.shared.appIconBadge
+        view.setTheme(AppSettings.shared.appearanceTheme)
+        view.update(windows: windows, selectedIndex: selectedIndex, images: images)
+        Log.debug(String(format: "Strip laid out in %.1fms", (ProcessInfo.processInfo.systemUptime - startedAt) * 1000))
+    }
+
     /// Second phase of a session: put the prepared panel on screen.
     private func revealPanel() {
         revealWorkItem?.cancel()
         revealWorkItem = nil
         guard isOpen, !isPanelVisible else { return }
+        layoutPanelIfNeeded()
         isPanelVisible = true
         view.rearmHoverGate()
         panel.reveal()
-        startGlobalClickMonitor()
         Log.debug(String(
             format: "Panel revealed %.1fms after ⌘Tab",
             (ProcessInfo.processInfo.systemUptime - sessionStartedAt) * 1000
@@ -475,6 +492,8 @@ final class SwitcherController {
         revealWorkItem?.cancel()
         revealWorkItem = nil
         let wasVisible = isPanelVisible
+        needsLayout = false
+        sessionScreen = nil
         isOpen = false
         isPanelVisible = false
         commitOnCommandRelease = false

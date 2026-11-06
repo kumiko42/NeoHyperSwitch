@@ -26,16 +26,20 @@ final class AppearancePreferencesPane: PreferencesContentController {
         let theme = popup(AppearanceTheme.allCases.map(\.title),
                           read: { AppSettings.shared.appearanceTheme.rawValue },
                           write: { AppSettings.shared.appearanceTheme = AppearanceTheme(rawValue: $0) ?? .system })
+        let badge = popup(AppIconBadge.allCases.map(\.title),
+                          read: { AppSettings.shared.appIconBadge.rawValue },
+                          write: { AppSettings.shared.appIconBadge = AppIconBadge(rawValue: $0) ?? .medium })
         let animation = popup(HideAnimation.allCases.map(\.title),
                               read: { AppSettings.shared.hideAnimation.rawValue },
                               write: { AppSettings.shared.hideAnimation = HideAnimation(rawValue: $0) ?? .none })
         install([
             section("Window previews", views: [grid([
-                ("Thumbnail size:", horizontal([slider, value])), ("Quality:", quality)
-            ])]),
+                ("Thumbnail size:", horizontal([slider, value])), ("Quality:", quality),
+                ("App icon on previews:", badge)
+            ]),
+                checkbox("Show large app icons while previews load", key: \.showLargeAppIcons)]),
             separator(),
-            section("Switcher appearance", views: [grid([("Theme:", theme), ("Hide animation:", animation)]),
-                checkbox("Show large app icons", key: \.showLargeAppIcons)])
+            section("Switcher appearance", views: [grid([("Theme:", theme), ("Hide animation:", animation)])])
         ])
     }
 }

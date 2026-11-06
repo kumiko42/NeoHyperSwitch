@@ -171,7 +171,8 @@ URL 由 `AppDelegate` 的 URL 处理入口响应，两个 scheme 都在 `Resourc
 | Appearance | Quality | Medium | Low (faster) / Medium / High (sharpest)，对应最大 320 / 480 / 720 像素宽 |
 | Appearance | Theme | System Default | System Default / Dark / Light |
 | Appearance | Hide animation | None | None / Fade |
-| Appearance | Show large app icons | 关闭 | 放大无缩略图时的应用图标 |
+| Appearance | App icon on previews | Medium | 缩略图中央的应用图标：None（不显示）/ Small / Medium / Large |
+| Appearance | Show large app icons while previews load | 关闭 | 放大无缩略图时的应用图标占位 |
 | Permissions | Accessibility / Screen Recording / Input Monitoring | — | 显示状态，提供 **Open Settings…** 和 **Recheck** |
 | About | 版本、GitHub、Report an Issue、Restore Defaults… | — | 显示版本 2.0.0 (build 200)；不包含 Sparkle 自动更新和匿名统计 |
 

@@ -3,6 +3,10 @@ import AppKit
 @MainActor
 private func runApplication() {
     let application = NSApplication.shared
+    // Import pre-rename preferences before AppDelegate builds services such
+    // as AppOrderTracker, which read UserDefaults during initialisation.
+    AppSettings.shared.registerDefaults()
+    AppSettings.shared.migrateLegacyDefaultsIfNeeded()
     let delegate = AppDelegate()
     application.delegate = delegate
     application.setActivationPolicy(.accessory)

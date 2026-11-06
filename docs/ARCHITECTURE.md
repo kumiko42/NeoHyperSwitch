@@ -77,7 +77,7 @@ CGEventTap（独立线程，.userInteractive）
 2. `currentAppOnly` 时只保留前台应用 PID 的窗口；空列表 beep 并返回；否则保存窗口数组，默认选中第 2 个（`selectedIndex = 1`），反向打开选最后一个，只有一个窗口选 0。
 3. 从 `ThumbnailService.cachedImage(for:)` 取出缓存放进 `images`。
 4. 设置 `isOpen = true`、`isPanelVisible = false`，调用 `ProcessPriority.beginInteractiveSession()`，并通知 `HotKeyTap` 现在所有键都归会话处理。
-5. `panel.prepare(on: screen)` 只设置 frame 和 alpha，不 `orderFront`；`view.beginSession()`、缩略图尺寸、主题、大图标和窗口数据都在屏幕外完成布局。随后启动缩略图交互会话。
+5. 布局推迟到下一个 run loop（`layoutPanelIfNeeded()`）：如果 `⌘` 已经松开（快速轻按），松键事件先被处理，直接提交、完全不做布局；否则在 reveal 之前完成。布局时 `panel.prepare(on: screen)` 只设置 frame 和 alpha（并把仍在淡出的上一个面板撤下），不 `orderFront`；`view.beginSession()`、缩略图尺寸、主题、图标设置和窗口数据都在屏幕外完成。`revealPanel()` 会先确保布局完成。外部点击监听在 pending 阶段就开始，点击别处会取消而不是在松键时切换。
 6. `revealDelay <= 0` 时立即 `revealPanel()`；否则用 `DispatchWorkItem` 在 `showDelayMS` 后揭示。这正是“快速 `⌘Tab` 不闪面板”的实现：准备成本已经付掉，揭示只剩下一次 `orderFrontRegardless()`。
 
 `revealPanel()` 是第二阶段：取消延迟任务，设置 `isPanelVisible = true`，重新设置 hover gate（避免静止指针抢走键盘选择），调用 `panel.reveal()`，并安装全局点击监视器。
@@ -124,7 +124,7 @@ CGEventTap（独立线程，.userInteractive）
 - 卡片默认 176pt 宽、约 156pt 高，间距 14pt，横条内边距 30pt / 24pt；1470pt 屏幕通常显示 7 个。缩略图尺寸设置可在 120–240pt 之间调整卡片宽度。
 - 可见数量由屏幕宽度计算；选中项移出可视范围时调整 `visibleStart`，整行水平滚动，不分页；滚轮也改变选择并重置 hover gate。`pageStep` 等于当前可见数量。
 - 横条和选中样式支持 System / Dark / Light 主题；深色主题为白色 0.09、alpha 0.93 的圆角矩形，选中项浅灰圆角背景，预览 1px 浅色边框，标题 semibold。浅色主题使用对应的浅色背景和深色标题。
-- 卡片只包含预览和居中的标题，标题为空时使用 `WindowInfo.displayTitle`（回退应用名）；没有应用图标/应用名行。缩略图有内容时，中央叠一个小应用图标；缩略图未到时，预览区域显示放大的应用图标占位，可切换大图标；长标题有 tooltip。
+- 卡片只包含预览和居中的标题，标题为空时使用 `WindowInfo.displayTitle`（回退应用名）；没有应用图标/应用名行。缩略图有内容时，中央叠一个应用图标，大小由 `AppSettings.appIconBadge`（None / Small / Medium / Large）决定；缩略图未到时，预览区域显示放大的应用图标占位，可切换大图标；长标题有 tooltip。
 - hover 使用 40ms `Timer` 轮询全局指针位置，移动阈值 16pt；键盘/滚轮导航会重置 hover gate，避免静止指针或 1px 抖动抢走键盘选择。`SwitcherController.select(index:)` 还有 `isPanelVisible` 守卫，pending 阶段悬停不算数。鼠标点击仍由卡片直接激活。
 - 单独按下 Shift 触发一次后退；按住 Shift 时启动 80ms 自动重复（首次延迟 350ms），松开停止。Shift+Tab 与 Shift 单独触发之间用 0.15–0.25 秒抑制窗口避免双步。
 

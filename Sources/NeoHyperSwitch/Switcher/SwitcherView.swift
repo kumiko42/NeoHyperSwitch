@@ -36,6 +36,7 @@ final class SwitcherView: NSView {
     private let barPaddingY: CGFloat = 24
     private var itemHeight: CGFloat { itemWidth * 0.886 }
     var largeAppIcons = false
+    var appIconBadge: AppIconBadge = .medium
     private var isDarkTheme = true
 
     override var isFlipped: Bool { true }
@@ -282,6 +283,7 @@ final class SwitcherView: NSView {
 
             card.isHidden = false
             card.largeAppIcons = largeAppIcons
+            card.appIconBadge = appIconBadge
             card.applyTheme(isDark: isDarkTheme)
             card.frame = NSRect(
                 x: barPaddingX + CGFloat(slot) * (itemWidth + itemGap),

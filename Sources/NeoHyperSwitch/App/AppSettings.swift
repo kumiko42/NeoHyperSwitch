@@ -52,6 +52,33 @@ enum AppearanceTheme: Int, CaseIterable {
     }
 }
 
+/// The small app icon drawn in the middle of each window preview.
+enum AppIconBadge: Int, CaseIterable {
+    case hidden = 0
+    case small = 1
+    case medium = 2
+    case large = 3
+
+    var title: String {
+        switch self {
+        case .hidden: return "None"
+        case .small: return "Small"
+        case .medium: return "Medium"
+        case .large: return "Large"
+        }
+    }
+
+    /// Icon edge length for a preview of the given width, in points.
+    func size(forPreviewWidth width: CGFloat) -> CGFloat? {
+        switch self {
+        case .hidden: return nil
+        case .small: return min(24, max(16, width * 0.13))
+        case .medium: return min(34, max(20, width * 0.19))
+        case .large: return min(56, max(30, width * 0.30))
+        }
+    }
+}
+
 enum HideAnimation: Int, CaseIterable {
     case none = 0
     case fade = 1
@@ -95,6 +122,7 @@ final class AppSettings {
         static let showLargeAppIcons = "showLargeAppIcons"
         static let appearanceTheme = "appearanceTheme"
         static let hideAnimation = "hideAnimation"
+        static let appIconBadge = "appIconBadge"
         static let appSwitcherWindowPreviews = "appSwitcherWindowPreviews"
     }
 
@@ -124,6 +152,7 @@ final class AppSettings {
             Key.showLargeAppIcons: false,
             Key.appearanceTheme: AppearanceTheme.system.rawValue,
             Key.hideAnimation: HideAnimation.none.rawValue,
+            Key.appIconBadge: AppIconBadge.medium.rawValue,
             Key.appSwitcherWindowPreviews: true
         ])
     }
@@ -270,6 +299,11 @@ final class AppSettings {
         set { set(Key.hideAnimation, newValue.rawValue) }
     }
 
+    var appIconBadge: AppIconBadge {
+        get { AppIconBadge(rawValue: defaults.integer(forKey: Key.appIconBadge)) ?? .medium }
+        set { set(Key.appIconBadge, newValue.rawValue) }
+    }
+
     var appSwitcherWindowPreviews: Bool {
         get { defaults.bool(forKey: Key.appSwitcherWindowPreviews) }
         set { set(Key.appSwitcherWindowPreviews, newValue) }
@@ -297,6 +331,7 @@ final class AppSettings {
             Key.showLargeAppIcons,
             Key.appearanceTheme,
             Key.hideAnimation,
+            Key.appIconBadge,
             Key.appSwitcherWindowPreviews
         ] {
             defaults.removeObject(forKey: key)
@@ -320,7 +355,7 @@ final class AppSettings {
             Key.currentAppModifiers, Key.currentAppKeyCode, Key.screenChoice,
             Key.shiftCyclesBackwards, Key.showInDock, Key.showInMenuBar,
             Key.showLargeAppIcons, Key.appearanceTheme, Key.hideAnimation,
-            "appOrderBundleIDs"
+            Key.appIconBadge, "appOrderBundleIDs"
         ]
         var count = 0
         for (key, value) in legacy where carried.contains(key) {

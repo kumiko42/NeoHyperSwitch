@@ -37,6 +37,12 @@ final class SwitcherPanel: NSPanel {
     /// view can be laid out while the show delay is still running.
     func prepare(on screen: NSScreen) {
         hideGeneration = UUID()
+        // A previous session may still be fading out. Take it off screen now:
+        // only `reveal()` may show the panel, otherwise the show delay of the
+        // new session would be bypassed.
+        if isVisible {
+            orderOut(nil)
+        }
         if frame != screen.frame {
             setFrame(screen.frame, display: false)
         }
