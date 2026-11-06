@@ -1,0 +1,100 @@
+import ApplicationServices
+import CoreGraphics
+import Darwin
+
+/// Thin, optional bindings to the private SkyLight (WindowServer client)
+/// calls that make a specific window frontmost and key in one step.
+///
+/// Why: the public route (`NSRunningApplication.activate` followed by an
+/// Accessibility raise) first brings the *application* forward, often with all
+/// of its windows, and only then reorders the chosen window. That costs one or
+/// two extra WindowServer round trips plus an AX IPC call into the target app,
+/// which is the "lag" visible after releasing ⌘. Asking SkyLight to front the
+/// process *with a window ID* does the whole thing in one transaction. The
+/// same technique is used by other window switchers.
+///
+/// Every symbol is resolved with `dlsym` at runtime. If Apple renames or
+/// removes one, `isAvailable` becomes false and `WindowActivator` silently
+/// falls back to the public API.
+enum SkyLight {
+    private typealias SetFrontProcess = @convention(c) (
+        UnsafeMutablePointer<ProcessSerialNumber>, CGWindowID, UInt32
+    ) -> CGError
+    private typealias PostEventRecord = @convention(c) (
+        UnsafeMutablePointer<ProcessSerialNumber>, UnsafeMutablePointer<UInt8>
+    ) -> CGError
+    private typealias GetProcessForPID = @convention(c) (
+        pid_t, UnsafeMutablePointer<ProcessSerialNumber>
+    ) -> OSStatus
+
+    /// `kCPSUserGenerated`: treat the request as a user action (same as a
+    /// click), so the target app is allowed to take focus.
+    private static let userGenerated: UInt32 = 0x200
+
+    private static let handle: UnsafeMutableRawPointer? = {
+        dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
+    }()
+
+    private static func symbol<T>(_ name: String, as type: T.Type) -> T? {
+        let pointer = dlsym(UnsafeMutableRawPointer(bitPattern: -2), name)
+            ?? handle.flatMap { dlsym($0, name) }
+        guard let pointer else { return nil }
+        return unsafeBitCast(pointer, to: type)
+    }
+
+    private static let setFrontProcess = symbol("_SLPSSetFrontProcessWithOptions", as: SetFrontProcess.self)
+    private static let postEventRecord = symbol("SLPSPostEventRecordTo", as: PostEventRecord.self)
+    private static let getProcessForPID = symbol("GetProcessForPID", as: GetProcessForPID.self)
+
+    static var isAvailable: Bool {
+        setFrontProcess != nil && postEventRecord != nil && getProcessForPID != nil
+    }
+
+    /// Makes `windowID` the frontmost, key window of process `pid`.
+    /// Returns false if the private API is unavailable or refused the request.
+    @discardableResult
+    static func focus(windowID: CGWindowID, pid: pid_t) -> Bool {
+        guard let setFrontProcess, let postEventRecord, let getProcessForPID else { return false }
+
+        var psn = ProcessSerialNumber()
+        guard getProcessForPID(pid, &psn) == noErr else { return false }
+
+        let result = setFrontProcess(&psn, windowID, userGenerated)
+        guard result == .success else {
+            Log.error("SkyLight front-process request failed for window \(windowID): \(result.rawValue)")
+            return false
+        }
+        makeKeyWindow(windowID: windowID, psn: &psn, post: postEventRecord)
+        return true
+    }
+
+    /// Synthesises the two WindowServer event records that a mouse-down on
+    /// the window's title bar would send, which makes it key inside its app.
+    private static func makeKeyWindow(
+        windowID: CGWindowID,
+        psn: inout ProcessSerialNumber,
+        post: PostEventRecord
+    ) {
+        var bytes = [UInt8](repeating: 0, count: 0xF8)
+        bytes[0x04] = 0xF8
+        bytes[0x3A] = 0x10
+        var id = windowID
+        withUnsafeBytes(of: &id) { raw in
+            for offset in 0..<MemoryLayout<CGWindowID>.size {
+                bytes[0x3C + offset] = raw[offset]
+            }
+        }
+        for offset in 0x20..<0x30 {
+            bytes[offset] = 0xFF
+        }
+
+        bytes[0x08] = 0x01
+        _ = bytes.withUnsafeMutableBufferPointer { buffer in
+            post(&psn, buffer.baseAddress!)
+        }
+        bytes[0x08] = 0x02
+        _ = bytes.withUnsafeMutableBufferPointer { buffer in
+            post(&psn, buffer.baseAddress!)
+        }
+    }
+}

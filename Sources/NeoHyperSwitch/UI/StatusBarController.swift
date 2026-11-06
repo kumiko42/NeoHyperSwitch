@@ -20,11 +20,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         super.init()
 
         if let button = statusItem.button {
-            button.image = NSImage(
-                systemSymbolName: "rectangle.on.rectangle",
-                accessibilityDescription: "NeoHyperSwitch"
-            )
-            button.image?.isTemplate = true
+            button.image = StatusBarIcon.image()
+            button.setAccessibilityLabel("NeoHyperSwitch")
             button.toolTip = "NeoHyperSwitch"
         }
 
@@ -35,9 +32,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     func setWarning(_ warning: Bool) {
         self.warning = warning
         guard let button = statusItem.button else { return }
-        let symbol = warning ? "exclamationmark.triangle.fill" : "rectangle.on.rectangle"
-        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "NeoHyperSwitch")
-        button.image?.isTemplate = true
+        button.image = StatusBarIcon.image(warning: warning)
         button.toolTip = warning
             ? "NeoHyperSwitch needs permissions"
             : "NeoHyperSwitch"
@@ -65,58 +60,32 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
 
-        let setupTitle = Permissions.accessibility && Permissions.screenRecording
-            ? "Setup & Permissions…"
-            : "Setup Required…"
-        let setupItem = NSMenuItem(
-            title: setupTitle,
-            action: #selector(showSetupAction),
-            keyEquivalent: ""
-        )
-        setupItem.target = self
-        menu.addItem(setupItem)
-
-        addPermissionItem(
-            title: "Accessibility",
-            granted: Permissions.accessibility,
-            action: #selector(openAccessibilitySettings)
-        )
-        addPermissionItem(
-            title: "Screen Recording",
-            granted: Permissions.screenRecording,
-            action: #selector(openScreenRecordingSettings)
-        )
-        addPermissionItem(
-            title: "Input Monitoring",
-            granted: Permissions.inputMonitoring,
-            action: #selector(openInputMonitoringSettings)
-        )
-
-        let recheckItem = NSMenuItem(
-            title: "Recheck Permissions",
-            action: #selector(recheckAction),
-            keyEquivalent: ""
-        )
-        recheckItem.target = self
-        menu.addItem(recheckItem)
-
-        menu.addItem(.separator())
-
-        let prefsItem = NSMenuItem(
-            title: "Preferences…",
-            action: #selector(preferencesAction),
-            keyEquivalent: ","
-        )
+        let prefsItem = NSMenuItem(title: "Preferences…", action: #selector(preferencesAction), keyEquivalent: ",")
+        prefsItem.keyEquivalentModifierMask = [.command]
         prefsItem.target = self
         menu.addItem(prefsItem)
-
-        let filtersItem = NSMenuItem(
-            title: "Window Filters…",
-            action: #selector(windowFiltersAction),
-            keyEquivalent: ""
-        )
+        let filtersItem = NSMenuItem(title: "Window Filters…", action: #selector(windowFiltersAction), keyEquivalent: "")
         filtersItem.target = self
         menu.addItem(filtersItem)
+        menu.addItem(.separator())
+
+        let permissionsItem = NSMenuItem(title: "Permissions", action: nil, keyEquivalent: "")
+        let permissionsMenu = NSMenu(title: "Permissions")
+        addPermissionItem(to: permissionsMenu, title: "Accessibility", granted: Permissions.accessibility,
+                          action: #selector(openAccessibilitySettings))
+        addPermissionItem(to: permissionsMenu, title: "Screen Recording", granted: Permissions.screenRecording,
+                          action: #selector(openScreenRecordingSettings))
+        addPermissionItem(to: permissionsMenu, title: "Input Monitoring", granted: Permissions.inputMonitoring,
+                          action: #selector(openInputMonitoringSettings))
+        permissionsMenu.addItem(.separator())
+        let setupItem = NSMenuItem(title: "Setup…", action: #selector(showSetupAction), keyEquivalent: "")
+        setupItem.target = self
+        permissionsMenu.addItem(setupItem)
+        let recheckItem = NSMenuItem(title: "Recheck", action: #selector(recheckAction), keyEquivalent: "")
+        recheckItem.target = self
+        permissionsMenu.addItem(recheckItem)
+        permissionsItem.submenu = permissionsMenu
+        menu.addItem(permissionsItem)
 
         let loginItem = NSMenuItem(
             title: "Launch at Login",
@@ -150,11 +119,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             action: #selector(quitAction),
             keyEquivalent: "q"
         )
+        quitItem.keyEquivalentModifierMask = [.command]
         quitItem.target = self
         menu.addItem(quitItem)
     }
 
-    private func addPermissionItem(title: String, granted: Bool, action: Selector) {
+    private func addPermissionItem(to menu: NSMenu, title: String, granted: Bool, action: Selector) {
         let item = NSMenuItem(
             title: "\(title): \(granted ? "Granted" : "Not Granted")",
             action: action,
@@ -211,9 +181,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         NSApp.activate()
         NSApp.orderFrontStandardAboutPanel(options: [
             .applicationName: "NeoHyperSwitch",
+            .applicationIcon: NSApp.applicationIconImage as Any,
             .applicationVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0",
             .credits: NSAttributedString(
-                string: "A modern, maintained reimplementation of HyperSwitch.\nOriginal HyperSwitch by Christian Baumgart."
+                string: AboutPreferencesPane.descriptionText
             )
         ])
     }

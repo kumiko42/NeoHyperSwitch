@@ -170,11 +170,18 @@ final class SwitcherView: NSView {
     /// pointer. Re-arm the hover gate so only a real mouse movement can take
     /// selection back.
     func selectFromKeyboard(index: Int) {
+        rearmHoverGate()
+        select(index: index)
+    }
+
+    /// Only a pointer movement that starts after this call can change the
+    /// selection. Called when a session starts, when the delayed panel is
+    /// revealed, and after keyboard navigation.
+    func rearmHoverGate() {
         hoverGateLocation = NSEvent.mouseLocation
         hoverSelectionEnabled = false
         lastPointerLocation = NSPoint(x: -1_000_000, y: -1_000_000)
         lastHoveredIndex = -1
-        select(index: index)
     }
 
     func setItemWidth(_ width: CGFloat) {

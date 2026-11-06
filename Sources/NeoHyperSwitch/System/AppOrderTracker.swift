@@ -57,33 +57,50 @@ final class AppOrderTracker {
         }
     }
 
-    func orderedPIDs(frontmost: pid_t?, running: [pid_t]) -> [pid_t] {
+    /// Orders the PIDs that currently own switchable windows.
+    ///
+    /// `bundleIDs` maps those PIDs to their bundle identifiers. It is passed
+    /// in (the enumerator already resolved every `NSRunningApplication`) so
+    /// this hot path never calls `runningApplications(withBundleIdentifier:)`,
+    /// which walks every running process and used to cost ~15 ms per open.
+    func orderedPIDs(frontmost: pid_t?, running: [pid_t], bundleIDs: [pid_t: String]) -> [pid_t] {
         let runningSet = Set(running)
         var result: [pid_t] = []
+        var included = Set<pid_t>()
+        result.reserveCapacity(running.count)
 
-        if let frontmost, runningSet.contains(frontmost) {
-            result.append(frontmost)
+        func append(_ pid: pid_t) {
+            guard runningSet.contains(pid), included.insert(pid).inserted else { return }
+            result.append(pid)
+        }
+
+        if let frontmost {
+            append(frontmost)
         }
 
         // Observed PID history is more accurate than bundle-ID history when
         // multiple instances of the same app are running.
-        for pid in orderedPIDs where runningSet.contains(pid) && !result.contains(pid) {
-            result.append(pid)
+        for pid in orderedPIDs {
+            append(pid)
         }
 
-        // Persisted bundle-ID MRU is the closest match to the original
-        // NeoHyperSwitch's application order across launches.
-        for bundleID in orderedBundleIDs {
-            guard
-                let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first,
-                runningSet.contains(app.processIdentifier),
-                !result.contains(app.processIdentifier)
-            else { continue }
-            result.append(app.processIdentifier)
+        // Persisted bundle-ID MRU keeps the application order across launches.
+        if included.count < runningSet.count {
+            var pidsByBundleID: [String: [pid_t]] = [:]
+            for pid in running {
+                if let bundleID = bundleIDs[pid] {
+                    pidsByBundleID[bundleID, default: []].append(pid)
+                }
+            }
+            for bundleID in orderedBundleIDs {
+                for pid in pidsByBundleID[bundleID] ?? [] {
+                    append(pid)
+                }
+            }
         }
 
-        for pid in running where !result.contains(pid) {
-            result.append(pid)
+        for pid in running {
+            append(pid)
         }
         return result
     }

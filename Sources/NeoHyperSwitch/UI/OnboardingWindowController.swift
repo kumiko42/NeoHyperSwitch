@@ -31,9 +31,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
 
     func show() {
         refresh()
-        NSApp.activate()
-        window?.center()
-        window?.makeKeyAndOrderFront(nil)
+        WindowPresenter.bringToFront(window)
         if !Permissions.accessibility {
             Permissions.requestAccessibility()
         }
@@ -63,11 +61,8 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         guard let contentView = window?.contentView else { return }
 
         let icon = NSImageView()
-        icon.image = NSImage(
-            systemSymbolName: "rectangle.on.rectangle",
-            accessibilityDescription: "NeoHyperSwitch"
-        )
-        icon.contentTintColor = .controlAccentColor
+        icon.image = NSApp.applicationIconImage
+        icon.setAccessibilityLabel("NeoHyperSwitch")
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.translatesAutoresizingMaskIntoConstraints = false
         icon.widthAnchor.constraint(equalToConstant: 52).isActive = true
@@ -218,6 +213,5 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         AppSettings.shared.completedOnboarding = true
-        NSApp.hide(nil)
     }
 }

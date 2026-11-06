@@ -1,6 +1,18 @@
 import AppKit
 import CoreGraphics
 
+/// Owns one switcher session from ⌘Tab to ⌘ release.
+///
+/// A session has two phases:
+///  - **pending**: the window list is enumerated, a selection is made and the
+///    panel is laid out off screen, but nothing is drawn yet;
+///  - **visible**: the panel is on screen.
+/// The panel is revealed only after `AppSettings.showDelayMS`. Releasing ⌘
+/// while the session is still pending commits the selection directly, so a
+/// quick ⌘Tab switches to the previous window without the panel flashing,
+/// while holding ⌘ shows the switcher after a barely noticeable delay. This
+/// is the same trade-off the system switcher and the original HyperSwitch
+/// make.
 @MainActor
 final class SwitcherController {
     private let panel: SwitcherPanel
@@ -13,7 +25,12 @@ final class SwitcherController {
     private var images: [CGWindowID: NSImage] = [:]
     private var selectedIndex = 0
     private var searchBuffer = ""
+    /// A session is in progress (pending or visible).
     private var isOpen = false
+    /// The panel is actually on screen.
+    private var isPanelVisible = false
+    private var revealWorkItem: DispatchWorkItem?
+    private var sessionStartedAt: TimeInterval = 0
     private var commitOnCommandRelease = false
     private var commandReleaseTimer: Timer?
     private var shiftRepeatTimer: Timer?
@@ -77,10 +94,7 @@ final class SwitcherController {
         guard Permissions.screenRecording else { return }
         let screen = selectedScreen()
         let snapshot = WindowEnumerator.snapshot(
-            includeOffscreen: AppSettings.shared.includeOffscreenWindows,
-            includeOtherScreens: AppSettings.shared.includeOtherScreens,
-            screenFrame: screen.map { quartzFrame(for: $0) },
-            excludedBundleIDs: AppSettings.shared.excludedBundleIDs,
+            .fromSettings(screenFrame: screen.map { quartzFrame(for: $0) }),
             appOrder: appOrder
         )
         guard !snapshot.isEmpty else { return }
@@ -105,7 +119,7 @@ final class SwitcherController {
     }
 
     func showProgrammatically() {
-        show(backwards: false, currentAppOnly: false, commitOnCommandRelease: false)
+        show(backwards: false, currentAppOnly: false, commitOnCommandRelease: false, revealDelay: 0)
     }
 
     func handleCmdTab(backwards: Bool, currentApp: Bool) {
@@ -115,13 +129,33 @@ final class SwitcherController {
             show(
                 backwards: backwards,
                 currentAppOnly: currentApp,
-                commitOnCommandRelease: true
+                commitOnCommandRelease: true,
+                revealDelay: Double(AppSettings.shared.showDelayMS) / 1000
             )
         }
     }
 
     func handleKeyDown(_ data: KeyEventData) {
         guard isOpen else { return }
+
+        // Tab/⌘` keep cycling invisibly while the reveal delay runs; any other
+        // navigation or search key means the user wants to see the panel.
+        let hasModifier = data.hasCommand || data.hasControl || data.hasOption
+        let isCurrentAppKey = hasModifier && data.keyCode == AppSettings.shared.currentAppKeyCode
+        let isCycleKey = data.keyCode == KeyCode.tab || isCurrentAppKey
+        let isCommitOrCancel = data.keyCode == KeyCode.escape
+            || data.keyCode == KeyCode.returnKey
+            || data.keyCode == KeyCode.keypadEnter
+        if !isPanelVisible, !isCycleKey, !isCommitOrCancel {
+            revealPanel()
+        }
+
+        if isCurrentAppKey {
+            // Repeating ⌘` (or the configured modifier + `) cycles, exactly
+            // like repeating ⌘Tab.
+            move(by: data.hasShift ? -1 : 1)
+            return
+        }
 
         if data.hasCommand {
             if data.keyCode == KeyCode.tab {
@@ -178,7 +212,9 @@ final class SwitcherController {
         guard isOpen, commitOnCommandRelease else { return }
         stopCommandReleaseMonitor()
         stopShiftRepeatTimer()
-        view.reconcileHoverSelection()
+        if isPanelVisible {
+            view.reconcileHoverSelection()
+        }
         commit(index: selectedIndex)
     }
 
@@ -267,7 +303,8 @@ final class SwitcherController {
     private func show(
         backwards: Bool,
         currentAppOnly: Bool,
-        commitOnCommandRelease: Bool
+        commitOnCommandRelease: Bool,
+        revealDelay: TimeInterval
     ) {
         guard !isOpen else { return }
         prefetchWorkItem?.cancel()
@@ -275,18 +312,18 @@ final class SwitcherController {
         let startedAt = ProcessInfo.processInfo.systemUptime
         guard let screen = selectedScreen() else {
             Log.error("No screen available to show switcher")
+            onVisibilityChanged?(false)
             return
         }
 
         var snapshot = WindowEnumerator.snapshot(
-            includeOffscreen: AppSettings.shared.includeOffscreenWindows,
-            includeOtherScreens: AppSettings.shared.includeOtherScreens,
-            screenFrame: quartzFrame(for: screen),
-            excludedBundleIDs: AppSettings.shared.excludedBundleIDs,
+            .fromSettings(screenFrame: quartzFrame(for: screen)),
             appOrder: appOrder
         )
         if currentAppOnly {
-            let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            let ownPID = ProcessInfo.processInfo.processIdentifier
+            let workspaceFrontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            let frontmostPID = workspaceFrontmost.flatMap { $0 == ownPID ? nil : $0 }
                 ?? snapshot.first?.pid
             if let frontmostPID {
                 snapshot = snapshot.filter { $0.pid == frontmostPID }
@@ -318,17 +355,27 @@ final class SwitcherController {
                 )
             }
         }
-        let afterImages = ProcessInfo.processInfo.systemUptime
 
         isOpen = true
+        isPanelVisible = false
+        sessionStartedAt = startedAt
+        ProcessPriority.beginInteractiveSession()
+        // From here on the event tap routes every key to this session.
+        onVisibilityChanged?(true)
+
         let now = ProcessInfo.processInfo.systemUptime
         if backwards {
             lastShiftStepTime = now
             suppressShiftStepUntil = now + 0.25
         }
-        panel.show(on: screen)
-        let afterPanel = ProcessInfo.processInfo.systemUptime
-        view.frame = panel.contentView?.bounds ?? screen.frame
+        if commitOnCommandRelease {
+            startCommandReleaseMonitor()
+        }
+
+        // Lay everything out off screen now, so revealing the panel later is
+        // a single order-front with nothing left to compute.
+        panel.prepare(on: screen)
+        view.frame = panel.contentView?.bounds ?? NSRect(origin: .zero, size: screen.frame.size)
         view.beginSession()
         view.setItemWidth(CGFloat(AppSettings.shared.thumbnailSize))
         view.largeAppIcons = AppSettings.shared.showLargeAppIcons
@@ -344,30 +391,47 @@ final class SwitcherController {
             images: images
         )
         let afterLayout = ProcessInfo.processInfo.systemUptime
-        onVisibilityChanged?(true)
-        startGlobalClickMonitor()
-
-        if commitOnCommandRelease {
-            startCommandReleaseMonitor()
-        }
 
         thumbnailService.setBackingScale(screen.backingScaleFactor)
         thumbnailService.setMaxPixelWidth(AppSettings.shared.thumbnailQuality.maxPixelWidth)
         thumbnailService.beginInteractiveSession(windows: snapshot)
 
-        func milliseconds(_ start: TimeInterval, _ end: TimeInterval) -> Double {
-            (end - start) * 1000
-        }
         Log.info(String(
-            format: "Switcher opened with %d windows on %@, selected=%d, total=%.1fms (snapshot=%.1f images=%.1f panel=%.1f layout=%.1f)",
+            format: "Session started with %d windows on %@, selected=%d, prepared in %.1fms (snapshot=%.1f layout=%.1f), reveal in %.0fms",
             snapshot.count,
             screen.localizedName,
             selectedIndex,
-            milliseconds(startedAt, afterLayout),
-            milliseconds(startedAt, afterSnapshot),
-            milliseconds(afterSnapshot, afterImages),
-            milliseconds(afterImages, afterPanel),
-            milliseconds(afterPanel, afterLayout)
+            (afterLayout - startedAt) * 1000,
+            (afterSnapshot - startedAt) * 1000,
+            (afterLayout - afterSnapshot) * 1000,
+            revealDelay * 1000
+        ))
+
+        if revealDelay <= 0 {
+            revealPanel()
+        } else {
+            let item = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.revealPanel()
+                }
+            }
+            revealWorkItem = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + revealDelay, execute: item)
+        }
+    }
+
+    /// Second phase of a session: put the prepared panel on screen.
+    private func revealPanel() {
+        revealWorkItem?.cancel()
+        revealWorkItem = nil
+        guard isOpen, !isPanelVisible else { return }
+        isPanelVisible = true
+        view.rearmHoverGate()
+        panel.reveal()
+        startGlobalClickMonitor()
+        Log.debug(String(
+            format: "Panel revealed %.1fms after ⌘Tab",
+            (ProcessInfo.processInfo.systemUptime - sessionStartedAt) * 1000
         ))
     }
 
@@ -408,11 +472,16 @@ final class SwitcherController {
         stopCommandReleaseMonitor()
         stopShiftRepeatTimer()
         stopGlobalClickMonitor()
+        revealWorkItem?.cancel()
+        revealWorkItem = nil
+        let wasVisible = isPanelVisible
         isOpen = false
+        isPanelVisible = false
         commitOnCommandRelease = false
-        let animated = AppSettings.shared.hideAnimation == .fade
+        let animated = wasVisible && AppSettings.shared.hideAnimation == .fade
         panel.hide(animated: animated)
         onVisibilityChanged?(false)
+        ProcessPriority.endInteractiveSession()
 
         if animated {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { [weak self] in
@@ -451,7 +520,8 @@ final class SwitcherController {
     }
 
     private func select(index: Int) {
-        guard isOpen, windows.indices.contains(index) else { return }
+        // Hover only counts once the user can actually see the cards.
+        guard isOpen, isPanelVisible, windows.indices.contains(index) else { return }
         selectedIndex = index
         view.select(index: index)
     }
@@ -483,25 +553,44 @@ final class SwitcherController {
 
     private func commit(index: Int?) {
         guard isOpen else { return }
-        if index == nil {
+        let quickSwitch = !isPanelVisible
+        if index == nil, isPanelVisible {
             view.reconcileHoverSelection()
         }
         let targetIndex = index ?? selectedIndex
         let target = windows.indices.contains(targetIndex) ? windows[targetIndex] : nil
+        let heldFor = (ProcessInfo.processInfo.systemUptime - sessionStartedAt) * 1000
 
         close()
 
         guard let target else { return }
-        Log.info("Activating window \(target.id) of \(target.appName): \(target.displayTitle) (index \(targetIndex))")
+        Log.info(String(
+            format: "%@ to window %u of %@ (index %d) after %.0fms",
+            quickSwitch ? "Quick switch" : "Switching",
+            target.id,
+            target.appName,
+            targetIndex,
+            heldFor
+        ))
 
-        // Let the panel leave the screen before the target app activates.
-        let activationDelay = 0.0
-        DispatchQueue.main.asyncAfter(deadline: .now() + activationDelay) {
+        // No artificial delay: the panel is non-activating, so the target app
+        // can be brought forward in the same run-loop turn the panel leaves.
+        if target.pid == ProcessInfo.processInfo.processIdentifier {
+            activateOwnWindow(target)
+        } else {
             WindowActivator.activate(target)
         }
         // Capture fresh previews after the switch settles so the next open
         // starts with current images instead of the previous session's cache.
-        schedulePrefetch(after: activationDelay + 1.2)
+        schedulePrefetch(after: 1.2)
+    }
+
+    /// Our own Preferences / Setup windows (listed in "all windows" mode).
+    private func activateOwnWindow(_ target: WindowInfo) {
+        guard let window = NSApp.windows.first(where: { $0.windowNumber == Int(target.id) }) else {
+            return
+        }
+        WindowPresenter.bringToFront(window)
     }
 
     private func applyThumbnail(windowID: CGWindowID, cgImage: CGImage) {

@@ -2,24 +2,30 @@ import AppKit
 import ApplicationServices
 import CoreGraphics
 
-/// Resolves a CGWindowID to an Accessibility window and raises it.
+/// Brings the selected window to the front as quickly as possible.
 ///
-/// The public Accessibility API has no stable window-number attribute, so we
-/// use the long-standing `_AXUIElementGetWindow` symbol when available. If it
-/// is missing (or the app does not expose it), we fall back to matching the
-/// title and frame. If everything fails we still activate the owning app, so a
-/// selected card never turns into a no-op.
+/// Order of operations, chosen for perceived speed:
+///  1. Off-screen (minimized / other Space) windows are un-minimized through
+///     Accessibility first, because nothing can front a minimized window.
+///  2. `SkyLight.focus` fronts the exact window and makes it key in a single
+///     WindowServer transaction. This is what the user sees.
+///  3. An Accessibility raise follows on the same queue to keep the app's own
+///     notion of main/focused window consistent. It no longer blocks the
+///     visual switch.
+/// If SkyLight is unavailable, the public `NSRunningApplication.activate` +
+/// AX raise path is used instead.
 ///
-/// AX calls run on a dedicated serial queue: a hung target application must
-/// never be able to freeze the event tap or the status-bar UI thread.
+/// AX calls run on a dedicated serial queue with short messaging timeouts: a
+/// hung target application must never freeze the event tap or the UI.
 enum WindowActivator {
     private static let queue = DispatchQueue(
         label: "io.github.kumiko42.neohyperswitch.window-activator",
-        qos: .userInitiated
+        qos: .userInteractive
     )
 
     private typealias AXGetWindowFunction = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
 
+    /// Long-standing private AX call that maps an AX window to its CGWindowID.
     private static let getWindowFunction: AXGetWindowFunction? = {
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementGetWindow") else {
             return nil
@@ -34,6 +40,7 @@ enum WindowActivator {
     }
 
     private static func activateSync(_ window: WindowInfo) {
+        let startedAt = ProcessInfo.processInfo.systemUptime
         guard let application = NSRunningApplication(processIdentifier: window.pid), !application.isTerminated else {
             Log.error("Cannot activate window \(window.id): application \(window.pid) is gone")
             return
@@ -46,50 +53,70 @@ enum WindowActivator {
         let axApplication = AXUIElementCreateApplication(window.pid)
         AXUIElementSetMessagingTimeout(axApplication, 0.25)
 
-        let axWindow = findAccessibilityWindow(for: window, in: axApplication)
-
-        if let axWindow {
-            AXUIElementSetMessagingTimeout(axWindow, 0.25)
-            // Un-minimize before raising. Without this, kAXRaiseAction on a
-            // minimized window is a no-op in several apps.
-            var minimizedValue: CFTypeRef?
-            if AXUIElementCopyAttributeValue(
-                axWindow,
-                kAXMinimizedAttribute as CFString,
-                &minimizedValue
-            ) == .success,
-               let minimized = minimizedValue as? Bool,
-               minimized {
-                AXUIElementSetAttributeValue(
-                    axWindow,
-                    kAXMinimizedAttribute as CFString,
-                    kCFBooleanFalse
-                )
+        var axWindow: AXUIElement?
+        if !window.isOnScreen {
+            axWindow = findAccessibilityWindow(for: window, in: axApplication)
+            if let axWindow {
+                unminimizeIfNeeded(axWindow)
             }
         }
 
-        let activated = application.activate(options: [.activateAllWindows])
-        if !activated {
-            Log.error("NSRunningApplication.activate failed for \(window.appName) (\(window.pid))")
+        let fastPath = SkyLight.focus(windowID: window.id, pid: window.pid)
+        let afterFront = ProcessInfo.processInfo.systemUptime
+        if !fastPath {
+            if !application.activate(options: []) {
+                Log.error("NSRunningApplication.activate failed for \(window.appName) (\(window.pid))")
+            }
+            AXUIElementSetAttributeValue(
+                axApplication,
+                kAXFrontmostAttribute as CFString,
+                kCFBooleanTrue
+            )
         }
 
-        AXUIElementSetAttributeValue(
-            axApplication,
-            kAXFrontmostAttribute as CFString,
-            kCFBooleanTrue
-        )
-
+        if axWindow == nil {
+            axWindow = findAccessibilityWindow(for: window, in: axApplication)
+        }
         if let axWindow {
+            AXUIElementSetMessagingTimeout(axWindow, 0.25)
             let raiseResult = AXUIElementPerformAction(axWindow, kAXRaiseAction as CFString)
-            if raiseResult != .success {
+            if raiseResult != .success, !fastPath {
                 Log.error("kAXRaiseAction failed for window \(window.id): \(raiseResult.rawValue)")
             }
             // Setting the app's kAXFocusedWindow attribute is unsupported by
             // many apps. Set the window's own main/focused attributes instead.
             AXUIElementSetAttributeValue(axWindow, kAXMainAttribute as CFString, kCFBooleanTrue)
             AXUIElementSetAttributeValue(axWindow, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-        } else {
+        } else if !fastPath {
             Log.info("No AX window match for \(window.id) (\(window.appName)); activated app only")
+        }
+
+        let finishedAt = ProcessInfo.processInfo.systemUptime
+        Log.info(String(
+            format: "Activated window %u via %@ in %.1fms (front %.1fms)",
+            window.id,
+            fastPath ? "SkyLight" : "NSRunningApplication",
+            (finishedAt - startedAt) * 1000,
+            (afterFront - startedAt) * 1000
+        ))
+    }
+
+    private static func unminimizeIfNeeded(_ axWindow: AXUIElement) {
+        AXUIElementSetMessagingTimeout(axWindow, 0.25)
+        // kAXRaiseAction on a minimized window is a no-op in many apps.
+        var minimizedValue: CFTypeRef?
+        if AXUIElementCopyAttributeValue(
+            axWindow,
+            kAXMinimizedAttribute as CFString,
+            &minimizedValue
+        ) == .success,
+           let minimized = minimizedValue as? Bool,
+           minimized {
+            AXUIElementSetAttributeValue(
+                axWindow,
+                kAXMinimizedAttribute as CFString,
+                kCFBooleanFalse
+            )
         }
     }
 

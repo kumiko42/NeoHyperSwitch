@@ -33,14 +33,30 @@ final class SwitcherPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    func show(on screen: NSScreen) {
+    /// Sizes the panel for `screen` without putting it on screen, so the
+    /// view can be laid out while the show delay is still running.
+    func prepare(on screen: NSScreen) {
         hideGeneration = UUID()
-        setFrame(screen.frame, display: true)
+        if frame != screen.frame {
+            setFrame(screen.frame, display: false)
+        }
         // Do not use NSAnimationContext here: an accessory app is normally
         // inactive when the panel appears, and AppKit can leave a background
         // window animator at alpha 0, making the whole switcher invisible.
         alphaValue = 1
+    }
+
+    /// Puts an already prepared and laid-out panel on screen.
+    func reveal() {
+        hideGeneration = UUID()
+        alphaValue = 1
+        displayIfNeeded()
         orderFrontRegardless()
+    }
+
+    func show(on screen: NSScreen) {
+        prepare(on: screen)
+        reveal()
     }
 
     func hide(animated: Bool = false) {
@@ -57,9 +73,11 @@ final class SwitcherPanel: NSPanel {
             context.duration = 0.12
             animator().alphaValue = 0
         } completionHandler: { [weak self] in
-            guard let self, self.hideGeneration == generation else { return }
-            self.orderOut(nil)
-            self.alphaValue = 1
+            MainActor.assumeIsolated {
+                guard let self, self.hideGeneration == generation else { return }
+                self.orderOut(nil)
+                self.alphaValue = 1
+            }
         }
 
         // Background accessory apps do not always run AppKit animations;

@@ -14,7 +14,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusBar: StatusBarController!
     private var onboarding: OnboardingWindowController?
     private var preferences: PreferencesWindowController?
-    private var windowFilters: WindowFiltersWindowController?
     private var workspaceObservers: [NSObjectProtocol] = []
     private var settingsObserver: NSObjectProtocol?
 
@@ -23,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.registerDefaults()
         settings.migrateLegacyDefaultsIfNeeded()
         CrashReporter.install()
+        ProcessPriority.start()
 
         Log.info("NeoHyperSwitch launching. \(Permissions.snapshotDescription())")
         Log.info("Bundle: \(Bundle.main.bundlePath)")
@@ -109,9 +109,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         false
     }
 
+    /// Opening the app again while it is already running (Finder, Spotlight,
+    /// Launchpad, `open -a`) shows Preferences. This is the way back in when
+    /// both the menu-bar and the Dock icon are hidden.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        Log.info("Reopened while running; showing Preferences")
+        showPreferences()
+        return false
+    }
+
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
-            guard url.scheme == "neohyperswitch" else { continue }
+            // `hyperswitch-ng://` is the scheme used before the rename.
+            guard url.scheme == "neohyperswitch" || url.scheme == "hyperswitch-ng" else { continue }
             switch url.host {
             case "show":
                 switcher.showProgrammatically()
@@ -217,7 +227,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusBar.refresh()
     }
 
-    private func wireWorkspaceObservers() {        let center = NSWorkspace.shared.notificationCenter
+    private func wireWorkspaceObservers() {
+        let center = NSWorkspace.shared.notificationCenter
         let wake = center.addObserver(
             forName: NSWorkspace.didWakeNotification,
             object: nil,
@@ -261,11 +272,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         preferences?.show()
     }
 
+    /// Excluded apps are edited in Preferences → Windows.
     private func showWindowFilters() {
-        if windowFilters == nil {
-            windowFilters = WindowFiltersWindowController()
+        if preferences == nil {
+            preferences = PreferencesWindowController()
         }
-        windowFilters?.show()
+        preferences?.show(pane: .windows)
     }
 
     func recheckPermissions() {

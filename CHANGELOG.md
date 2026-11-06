@@ -2,6 +2,53 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的结构，版本号使用语义化版本。
 
+## [2.0.0] - 2026-11-06
+
+### 新增
+
+- `⌘Tab` 会话增加 pending → visible 两阶段：窗口列表、选中项和面板布局在屏幕外准备好，按住 `⌘` 超过 `showDelayMS`（默认 120ms，可设 0–1000）才显示。快速点一下 `⌘Tab` 直接切到上一个窗口，面板完全不出现；延迟期间继续按 `Tab` / `⌘` + 反引号键静默循环，方向键、输入字符或 `Backspace` 立即显示面板。
+- Windows 页新增 `Include all windows that Mission Control shows`（默认开启）：额外列出浮层（layer 3）、有标题或足够大的模态对话框（layer 8）、后台代理 / XPC 服务的可见窗口，以及 NeoHyperSwitch 自己的 Preferences / Setup 窗口；始终排除 Dock、控制中心、通知中心、WindowManager、SystemUIServer、壁纸代理、Spotlight、loginwindow 等系统 UI。所有模式下隐藏菜单栏应用离屏、无标题的辅助窗口。
+- 设置窗口重建为工具栏式 `NSTabViewController`（`.toolbar`），随页面调整大小，没有空白区域和 Done 按钮；页面为 General / Windows / Appearance / Permissions / About，移除伪造和长期禁用控件。
+- General 页新增 `Show switcher after` 延迟设置、菜单栏 / Dock 图标开关；Windows 页内置排除应用表格，可直接编辑 bundle ID；Permissions 页提供三项权限状态、`Open Settings…` 和 `Recheck`。
+- 新的菜单栏模板图标（窗口卡片条），不再使用会被认成“屏幕镜像”的 SF Symbol；新的应用图标按 macOS 26/27 图标网格绘制，由 `Scripts/make-icon.swift` 生成。
+- 本地稳定签名：`build.sh` 自动调用 `Scripts/setup-signing.sh`，创建一次自签名 `NeoHyperSwitch Local Signing` 身份（独立钥匙串，随机密码 mode 600），之后每次构建都用它签名，TCC 权限在更新后保留。支持 `SIGN_IDENTITY` 使用真实证书、`ADHOC=1` 强制 ad-hoc。
+- 新增进程优先级管理：`NSAppSleepDisabled`、进程级 `.userInitiatedAllowingIdleSystemSleep` activity、切换器会话级 `.latencyCritical` activity；事件 tap 线程和激活队列使用 `.userInteractive`。
+- 应用已在运行时再次打开（Finder、Spotlight、Launchpad、`open -a`）会显示 Preferences；Preferences / Setup 通过 `WindowPresenter` 在当前 Space 置前。
+- `make install` / `./build.sh --install` 会退出正在运行的应用，用 `rsync --delete` 原地替换 `/Applications/NeoHyperSwitch.app` 并重新启动。
+- `make test` 运行 `--self-test` 诊断并输出日志；`make icon` 重新生成应用图标。
+
+### 变更
+
+- 应用、target 和产物改名为 **NeoHyperSwitch**：`dist/NeoHyperSwitch.app`，bundle ID `io.github.kumiko42.neohyperswitch`，版本 2.0.0；URL scheme 改为 `neohyperswitch://`，旧 `hyperswitch-ng://` 继续兼容；日志目录改为 `~/Library/Logs/NeoHyperSwitch/`。
+- 首次启动从旧 `com.hyperswitch.ng` 域导入一次偏好（快捷键、主题、缩略图、窗口过滤、排除列表、应用顺序等），旧域保留不删除。
+- 激活不再有松开 `⌘` 后的人为延迟。`WindowActivator` 优先调用 SkyLight 私有 API `_SLPSSetFrontProcessWithOptions`（带窗口 ID、`kCPSUserGenerated`）和两条 `SLPSPostEventRecordTo`，一次把目标窗口置前并设为 key；AX raise + main/focused 继续在同一 `.userInteractive` 串行队列执行，但不阻塞视觉切换。
+- 为没有 SkyLight 符号的环境保留公开回退路径：`NSRunningApplication.activate(options: [])` + AX raise，不再使用 `.activateAllWindows`。
+- 打开路径不再对每个记住的应用调用一次 `NSRunningApplication.runningApplications(withBundleIdentifier:)`；`AppOrderTracker.orderedPIDs(frontmost:running:bundleIDs:)` 直接使用枚举器已经解析好的 bundle ID 映射。
+- 激活时最小化 / 其他 Space 的窗口先用 AX 取消最小化；AX 窗口匹配优先 `_AXUIElementGetWindow`，不可用时回退到标题 + frame。
+- 设置窗口从旧的四页（General / App Switcher / Appearance / About）改为五页；排除应用表格进入 Windows 页。菜单栏 `Window Filters…` 和 `neohyperswitch://filters` 改为打开 Windows 页，原独立的 Window Filters 窗口移除。
+- 菜单栏和 Dock 图标可分别关闭；两者都关闭时，重新打开应用是回到 Preferences 的入口。
+- 默认使用稳定签名身份构建；`build.sh` 仍会在 `setup-signing.sh` 失败时退回 ad-hoc，并打印警告。
+- 因为 bundle ID、应用名和签名变化，从 HyperSwitch NG 1.x 升级后需要重新授予一次辅助功能 / 屏幕录制权限，并删除旧的 `HyperSwitch.app`，避免两个切换器同时抢 `⌘Tab`。
+
+### 修复
+
+- 修复快速 `⌘Tab` 时面板一闪而过的问题：pending 阶段直接提交，不绘制面板。
+- 修复松开 `⌘` 后切换慢、窗口要等一次应用激活 + AX raise 才出现的问题；SkyLight 路径把“应用置前”和“窗口设为 key”合并为一次 WindowServer 事务。
+- 修复回退路径使用 `.activateAllWindows` 会把目标应用所有窗口一起拉到前台的问题。
+- 修复 Preferences / Setup 可能出现在旧 Space 或被前台应用盖住的问题：`.moveToActiveSpace`、`NSApp.activate(ignoringOtherApps:)`、`orderFrontRegardless()`，下一轮 run loop 再补一次 key。
+- 修复每次更新都要求重新授权辅助功能 / 屏幕录制的问题：稳定签名让 designated requirement 不再随构建变化。
+- 修复打开时应用顺序查询重复扫描所有运行进程导致的额外开销（旧实现每个记住的应用一次，最多 64 次，约 15ms）。
+- 修复菜单栏图标与系统“屏幕镜像”图标混淆的问题。
+- 修复无标题、离屏的菜单栏应用辅助窗口（常见 500×500）出现在切换器里的问题。
+
+### 移除
+
+- 移除 `Delay activation`（`activationDelayMS`）设置：它是在松开 `⌘` 之后人为等待，和快速切换目标相反。
+- 移除 App Switcher 设置页及其延迟、自动激活、默认窗口、图标模式等禁用/占位控件。
+- 移除激活路径中的 `.activateAllWindows`。
+- 移除默认的 ad-hoc 签名；需要时用 `ADHOC=1` 显式启用。
+- 移除“Show full size previews on hover”等当前没有实现的禁用控件；界面不再显示无法工作的设置项。
+
 ## [1.0.0] - 2026-11-06
 
 首个版本。基于 Swift 6.4、AppKit、ScreenCaptureKit、Accessibility 和 CGEventTap 的独立重写，不是旧版 HyperSwitch 的代码迁移。界面参考旧版 HyperSwitch 0.3.10 的紧凑横条，不是全屏网格。

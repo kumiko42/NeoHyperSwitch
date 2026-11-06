@@ -17,10 +17,10 @@ enum SelfTest {
         lines.append("bundle: \(Bundle.main.bundlePath)")
         lines.append("permissions: \(Permissions.snapshotDescription())")
         lines.append("event tap started: \(tapStarted)")
+        lines.append("SkyLight fast activation available: \(SkyLight.isAvailable)")
 
         let windows = WindowEnumerator.snapshot(
-            includeOffscreen: true,
-            excludedBundleIDs: [],
+            WindowQuery(includeOffscreen: true, includeAllWindows: AppSettings.shared.includeAllWindows),
             appOrder: appOrder
         )
         lines.append("switchable windows: \(windows.count)")
