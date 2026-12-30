@@ -14,6 +14,8 @@
 - 窗口次序改为记录每个**窗口**的焦点历史，不再只记录应用。来源是本应用自己的切换、`NSWorkspace` 激活通知，以及对前台应用的 Accessibility 焦点监听（后台队列，0.25 秒超时，不在打开路径上）。
 - 菜单栏 `Reset Application Order` 改名为 `Reset Window Order`。
 - 枚举窗口时缓存 `NSRunningApplication`，本机 14 个窗口的枚举中位数从约 2.1 ms 降到约 0.4 ms；缩略图准备推迟到面板布局时。
+- 新的应用图标：两个叠放的窗口，黄、黑、白纯色，由 `Scripts/make-icon.swift` 绘制。
+- README 精简为介绍和安装；使用说明、故障排查、开发说明和更新日志移到 `docs/`。`LICENSE` 改为标准 MIT 文本。
 - 代码结构：`AppOrderTracker` 拆为 `Ordering/` 下的纯逻辑与系统接入两部分；`WindowEnumerator` 拆出 `WindowServer`、`WindowFilter`；AX 辅助函数集中到 `AXWindow`；屏幕选择移到 `ScreenLocator`。
 
 ### 修复

@@ -317,7 +317,7 @@ Tests/NeoHyperSwitchTests/      窗口次序的单元测试（Swift Testing）
 Resources/Info.plist            bundle ID、LSUIElement、NSAppSleepDisabled、URL scheme
 build.sh                        构建、签名、可选安装到 /Applications
 Makefile                        build / run / install / icon / debug / test / self-test / switch-test / clean
-docs/ARCHITECTURE.md            本文
+docs/                           使用说明、开发说明、架构（本文）、更新日志、演示动画
 ```
 
 ## 修改时注意
