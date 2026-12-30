@@ -97,7 +97,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(loginItem)
 
         let resetItem = NSMenuItem(
-            title: "Reset Application Order",
+            title: "Reset Window Order",
             action: #selector(resetOrderAction),
             keyEquivalent: ""
         )

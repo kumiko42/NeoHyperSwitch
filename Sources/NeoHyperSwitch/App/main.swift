@@ -4,7 +4,7 @@ import AppKit
 private func runApplication() {
     let application = NSApplication.shared
     // Import pre-rename preferences before AppDelegate builds services such
-    // as AppOrderTracker, which read UserDefaults during initialisation.
+    // as FocusTracker, which read UserDefaults.
     AppSettings.shared.registerDefaults()
     AppSettings.shared.migrateLegacyDefaultsIfNeeded()
     let delegate = AppDelegate()

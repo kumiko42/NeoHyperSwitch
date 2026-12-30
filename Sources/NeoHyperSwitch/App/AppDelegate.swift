@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private let settings = AppSettings.shared
     private let thumbnailService = ThumbnailService()
-    private let appOrder = AppOrderTracker()
+    private let focusTracker = FocusTracker()
 
     private var switcher: SwitcherController!
     private var hotKeyTap: HotKeyTap!
@@ -32,9 +32,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         hotKeyTap = HotKeyTap()
-        switcher = SwitcherController(thumbnailService: thumbnailService, appOrder: appOrder)
+        switcher = SwitcherController(thumbnailService: thumbnailService, focusTracker: focusTracker)
         statusBar = StatusBarController()
 
+        focusTracker.start()
         wireHotKeyTap()
         wireStatusBar()
         wireWorkspaceObservers()
@@ -67,9 +68,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--self-test") {
             SelfTest.run(
                 thumbnailService: thumbnailService,
-                appOrder: appOrder,
+                focusTracker: focusTracker,
                 tapStarted: tapStarted
             )
+            return
+        }
+        if CommandLine.arguments.contains("--switch-test") {
+            SelfTest.runSwitchTest(switcher: switcher)
             return
         }
         if CommandLine.arguments.contains("--ui-test") {
@@ -203,7 +208,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.setLaunchAtLogin(enabled)
         }
         statusBar.onResetOrder = { [weak self] in
-            self?.switcher.resetOrder()
+            self?.focusTracker.reset()
+            Log.info("Window order reset")
         }
         statusBar.onQuit = {
             NSApp.terminate(nil)
@@ -285,6 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hotKeyTap.restart()
         }
 
+        focusTracker.observeFrontmostApplication()
         switcher.refreshAfterPermissionChange()
         statusBar.setWarning(!(Permissions.accessibility && Permissions.screenRecording))
         statusBar.refresh()

@@ -11,6 +11,9 @@ struct WindowInfo: Identifiable, Sendable {
     let title: String
     let frame: CGRect
     let isOnScreen: Bool
+    /// Floating panels and modal dialogs, stacked above normal windows.
+    let isFloating: Bool
+    /// Position in the front-to-back window list.
     let zIndex: Int
     let sharingState: Int
 
@@ -23,13 +26,4 @@ struct WindowInfo: Identifiable, Sendable {
     }
 
     var cacheKey: CGWindowID { id }
-}
-
-struct KeyEventData: Sendable {
-    let keyCode: Int64
-    let characters: String
-    let hasCommand: Bool
-    let hasShift: Bool
-    let hasControl: Bool
-    let hasOption: Bool
 }

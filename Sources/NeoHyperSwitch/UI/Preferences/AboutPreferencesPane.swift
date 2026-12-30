@@ -44,7 +44,7 @@ final class AboutPreferencesPane: PreferencesContentController {
         guard let window = view.window else { return }
         let alert = NSAlert()
         alert.messageText = "Restore default preferences?"
-        alert.informativeText = "This resets shortcuts, window filters, appearance and application order. Your macOS permissions and launch-at-login setting stay as they are."
+        alert.informativeText = "This resets shortcuts, window order and filters, and appearance. Your macOS permissions and launch-at-login setting stay as they are."
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Restore Defaults")
         alert.addButton(withTitle: "Cancel")

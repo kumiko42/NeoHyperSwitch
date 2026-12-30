@@ -23,9 +23,9 @@ application.run()
 `AppDelegate` 是装配层，负责：
 
 - 调用 `AppSettings.shared.registerDefaults()`、`migrateLegacyDefaultsIfNeeded()`、`CrashReporter.install()`、`ProcessPriority.start()`。
-- 创建 `AppOrderTracker`、`ThumbnailService`、`SwitcherController`、`HotKeyTap`、`StatusBarController` 及 Preferences / Setup 窗口（Window Filters 入口打开 Preferences 的 Windows 页）。
+- 创建并启动 `FocusTracker`，创建 `ThumbnailService`、`SwitcherController`、`HotKeyTap`、`StatusBarController` 及 Preferences / Setup 窗口（Window Filters 入口打开 Preferences 的 Windows 页）。
 - 把 `HotKeyTap` 的 `onCmdTab`、`onKeyDown`、`onCommandReleased`、`onShiftChanged` 接到 `SwitcherController`，并在会话打开/关闭时调用 `setSwitcherOpen(_:)`。
-- 启动时调用 `warmUp()`，按需打开 Setup，处理 `neohyperswitch://` / `hyperswitch-ng://` URL、权限刷新、`SMAppService` 登录项，以及 `--self-test` / `--ui-test` 诊断分流。
+- 启动时调用 `warmUp()`，按需打开 Setup，处理 `neohyperswitch://` / `hyperswitch-ng://` URL、权限刷新、`SMAppService` 登录项，以及 `--self-test` / `--switch-test` / `--ui-test` 诊断分流。
 - `applicationShouldHandleReopen` 在应用已运行时显示 Preferences；这是菜单栏和 Dock 图标都隐藏后回到设置的入口。
 - 监听系统唤醒和会话激活，重启事件 tap。
 
@@ -39,7 +39,8 @@ CGEventTap（独立线程，.userInteractive）
       └─ SwitcherController @MainActor
           ├─ pending 阶段
           │   ├─ WindowQuery.fromSettings(...)
-          │   ├─ WindowEnumerator.snapshot：CGWindowList + bundle-ID MRU
+          │   ├─ WindowEnumerator.snapshot
+          │   │   └─ WindowServer（列表）→ WindowFilter（过滤）→ WindowOrdering（次序）
           │   ├─ SwitcherPanel.prepare + SwitcherView 布局（屏幕外，不绘制）
           │   └─ ThumbnailService.beginInteractiveSession（异步）
           ├─ showDelay 到期 → panel.reveal()（visible 阶段）
@@ -48,6 +49,7 @@ CGEventTap（独立线程，.userInteractive）
                        ├─ SkyLight.focus（私有 API，一次 WindowServer 事务）
                        └─ 回退：NSRunningApplication.activate + AX raise
 
+焦点：自己的切换 / NSWorkspace 激活 / AX 焦点监听 → FocusTracker → FocusHistory
 缩略图：ScreenCaptureKit → NSCache → 逐张回填卡片
 进程：ProcessPriority 进程级 activity + 会话级 .latencyCritical
 ```
@@ -74,10 +76,10 @@ CGEventTap（独立线程，.userInteractive）
 `isOpen` 表示会话存在（pending 或 visible），`isPanelVisible` 表示面板已经上屏。`show(backwards:currentAppOnly:commitOnCommandRelease:revealDelay:)` 的顺序：
 
 1. 根据设置选择屏幕（Active/Main），把 `NSScreen` 的 Cocoa frame 转成 Quartz 坐标；同步调用 `WindowEnumerator.snapshot(.fromSettings(...))`。
-2. `currentAppOnly` 时只保留前台应用 PID 的窗口；空列表 beep 并返回；否则保存窗口数组，默认选中第 2 个（`selectedIndex = 1`），反向打开选最后一个，只有一个窗口选 0。
-3. 从 `ThumbnailService.cachedImage(for:)` 取出缓存放进 `images`。
+2. `currentAppOnly` 时只保留前台应用的窗口；空列表 beep 并返回；否则保存 `WindowSnapshot`，选中项由 `initialIndex(backwards:)` 决定：上一个使用的窗口，反向打开选最后一个。
+3. 清空上一次会话的 `images`；缓存缩略图在第 5 步布局时才取。
 4. 设置 `isOpen = true`、`isPanelVisible = false`，调用 `ProcessPriority.beginInteractiveSession()`，并通知 `HotKeyTap` 现在所有键都归会话处理。
-5. 布局推迟到下一个 run loop（`layoutPanelIfNeeded()`）：如果 `⌘` 已经松开（快速轻按），松键事件先被处理，直接提交、完全不做布局；否则在 reveal 之前完成。布局时 `panel.prepare(on: screen)` 只设置 frame 和 alpha（并把仍在淡出的上一个面板撤下），不 `orderFront`；`view.beginSession()`、缩略图尺寸、主题、图标设置和窗口数据都在屏幕外完成。`revealPanel()` 会先确保布局完成。外部点击监听在 pending 阶段就开始，点击别处会取消而不是在松键时切换。
+5. 布局推迟到下一个 run loop（`preparePanelIfNeeded()`）：如果 `⌘` 已经松开（快速轻按），松键事件先被处理，直接提交、完全不做布局，也不请求缩略图；否则在 reveal 之前完成。布局时 `panel.prepare(on: screen)` 只设置 frame 和 alpha（并把仍在淡出的上一个面板撤下），不 `orderFront`；`view.beginSession()`、缩略图尺寸、主题、图标设置和窗口数据都在屏幕外完成。`revealPanel()` 会先确保布局完成。外部点击监听在 pending 阶段就开始，点击别处会取消而不是在松键时切换。
 6. `revealDelay <= 0` 时立即 `revealPanel()`；否则用 `DispatchWorkItem` 在 `showDelayMS` 后揭示。这正是“快速 `⌘Tab` 不闪面板”的实现：准备成本已经付掉，揭示只剩下一次 `orderFrontRegardless()`。
 
 `revealPanel()` 是第二阶段：取消延迟任务，设置 `isPanelVisible = true`，重新设置 hover gate（避免静止指针抢走键盘选择），调用 `panel.reveal()`，并安装全局点击监视器。
@@ -89,15 +91,21 @@ CGEventTap（独立线程，.userInteractive）
 - 不带 Command：`Esc` 取消，`Return` / 小键盘 Enter 提交，`Tab` 前后移动，单独 Shift 后退并支持长按重复，`←` / `→` 移动一个卡片，`↑` / `↓` 按网格行移动（`SwitcherView.verticalNeighbor(of:down:)`，到头时回到另一端同一列，最后一行不满时取最后一个），Delete 删除搜索字符。
 - 输入字符追加到最多 64 个字符的 `searchBuffer`，并静默跳到第一个匹配窗口（标题、应用名、bundle ID）；没有可见输入框，也没有过滤后的列表。
 - `commitOnCommandRelease` 只在快捷键打开时为 true。标志位变化由 tap 的 `flagsChanged` 主路径处理；另有一个 0.02 秒轮询作为安全网（延迟 0.12 秒启动），防止面板打开前或 tap 重启时丢失松键事件。
-- `commit` 不再有激活延迟：先 `close()`（停止轮询、取消 reveal、隐藏面板、结束会话 activity），然后立即调用 `WindowActivator.activate(target)`；本应用自己的窗口走 `WindowPresenter.bringToFront`。切换后 1.2 秒再预取一次缩略图。
+- `commit` 不再有激活延迟：先 `close()`（停止轮询、取消 reveal、隐藏面板、结束会话 activity），用 `FocusTracker.recordSwitch` 记下目标，然后立即调用 `WindowActivator.activate(target)`；本应用自己的窗口走 `WindowPresenter.bringToFront`。切换后 1.2 秒再预取一次缩略图。
 
 `close()` 会取消 `revealWorkItem`，所以 pending 阶段释放 `⌘` 不会先显示再隐藏；面板从未上屏，提交路径与普通提交相同。
 
-## 3. 窗口枚举：WindowQuery + WindowEnumerator
+## 3. 窗口枚举与次序
 
-`WindowQuery` 由 `AppSettings` 在每次打开时构建，字段包括 `includeOffscreen`、`includeOtherScreens`、`screenFrame`、`includeAllWindows`、`excludedBundleIDs`。
+`WindowEnumerator.snapshot` 是三步流水线，每一步各在一个文件里：
 
-`WindowEnumerator.snapshot` 的过滤与排序：
+1. `WindowServer`：`CGWindowListCopyWindowInfo` 的类型化包装，得到从前到后的 `ServerWindow`。
+2. `WindowFilter`：决定哪些窗口值得切换，得到 `WindowInfo`。应用对象由 `RunningApplications` 按 PID 缓存，否则每次打开都要向 LaunchServices 逐个查询，约占枚举时间的一半。
+3. `WindowOrdering`：纯函数，决定次序、当前窗口和快速 `⌘Tab` 的目标。
+
+`WindowQuery` 由 `AppSettings` 在每次打开时构建，分为 `scope`（过滤）和 `ordering`（次序、屏幕、是否只列前台应用）。
+
+### 过滤
 
 - 默认使用 `[.optionOnScreenOnly, .excludeDesktopElements]`；开启离屏窗口时改用 `[.optionAll, .excludeDesktopElements]`。只取屏幕上的窗口明显比遍历完整窗口列表便宜；本机屏幕窗口的 `CGWindowListCopyWindowInfo` 通常约 1ms。
 - `includeOtherScreens == false` 时按当前屏幕的 Quartz frame 过滤窗口；`screenFrame` 由控制器转换后传入。
@@ -109,9 +117,31 @@ CGEventTap（独立线程，.userInteractive）
 - `activationPolicy == .prohibited`：后台代理和 XPC 服务，例如打开/保存面板服务。只有 `includeAllWindows` 为真、窗口在屏幕上且至少 160×100 时才接受。
 - 内置排除列表始终生效：Dock、Control Center、Notification Center、WindowManager、SystemUIServer、wallpaper agent、Spotlight、loginwindow、`com.apple.TextInputUI.xpc.CursorUIViewService`、`com.apple.SafariPlatformSupport.Helper`。
 
-排序由 `order(...)` 完成：前台 PID 取自 `NSWorkspace.frontmostApplication`；若前台是本应用（accessory 测试或 Preferences 在前），回退到窗口列表第一个窗口的 PID。`AppOrderTracker` 返回 PID 顺序，同一应用内屏幕上的窗口在前，其次按 `CGWindowList` 原始顺序（`zIndex`）。打开路径不做 AX 焦点窗口查询。
+### 次序
 
-`AppOrderTracker.orderedPIDs(frontmost:running:bundleIDs:)` 的 `bundleIDs` 映射由枚举器在解析 `NSRunningApplication` 时顺手填好。旧实现为了查持久化 bundle-ID MRU，会对每个记住的应用调用一次 `NSRunningApplication.runningApplications(withBundleIdentifier:)`（最多 64 次，约 15ms 一次打开）；现在这个热路径只做字典查找。
+`FocusHistory` 记录每个窗口最近一次获得焦点的先后。`WindowOrdering.arrange` 据此排列：
+
+- 当前窗口第一；其余有记录的窗口按最近使用排序；没有记录的窗口排在后面，依次按是否在屏幕上、应用最近使用顺序（按 bundle ID 持久化）、层叠顺序。
+- `WindowSortMode.groupedByApp` 在这个结果上把同一应用的窗口收拢到该应用第一个窗口的位置。
+- 不论哪种方式，快速 `⌘Tab` 的目标（`previousID`）都是上一个使用的窗口。排序方式只影响卡片位置。
+- 当前窗口在屏幕过滤**之前**确定。它不在列表里时（在另一块屏幕上，或前台应用没有窗口），选中第一张卡片。
+- 焦点未知时，前台应用最上层的普通窗口算当前窗口；浮动面板总在最上层，只有没有其他窗口时才算。
+
+### 焦点跟踪
+
+`FocusTracker` 把三个来源写进 `FocusHistory`：
+
+| 来源 | 特点 |
+| --- | --- |
+| 自己的切换（`recordSwitch`） | 准确、即时。之后 1 秒内优先于系统报告，因为 `NSWorkspace` 会滞后；否则连按两次 `⌘Tab` 会出错 |
+| `didActivateApplicationNotification` | 只知道应用。先取该应用最上层的窗口作为猜测；层叠顺序可能还没更新 |
+| `FocusedWindowObserver`（AX） | 应用内的焦点变化。只监听前台应用；挂上监听后再查询一次当前焦点窗口，两者之间不会漏掉变化 |
+
+一次点击通常产生多个报告，例如先激活 Chrome（旧窗口短暂显得有焦点），再聚焦被点的窗口。如果都记下来，错误的窗口就会排到第二位。因此激活后 0.5 秒内的报告会从激活前的次序（`baseline`）重新推导，替换掉猜测，而不是叠加。
+
+AX 报告带有发生时间：解析窗口需要一次跨进程往返，用户可能已经离开该应用，这样的报告会排到当前窗口后面。被更新的切换取代的激活确认会被忽略。
+
+`FocusedWindowObserver` 对目标应用的所有调用都在自己的串行队列上，超时 0.25 秒；应用无响应只会让焦点跟踪变慢。应用刚启动时最多重试 3 次；不支持焦点通知的应用改用主窗口通知，再不行就以层叠顺序为准。
 
 ## 4. 界面：自动换行的预览网格
 
@@ -158,7 +188,7 @@ CGEventTap（独立线程，.userInteractive）
 
 1. 用 PID 找回 `NSRunningApplication`，已终止则记录错误返回；被隐藏则先 `unhide()`。
 2. 创建 `AXUIElementCreateApplication(pid)`，设置 `AXUIElementSetMessagingTimeout(..., 0.25)`。
-3. 如果窗口不在屏幕上（最小化或其他 Space），先通过 AX 找到窗口并取消最小化。`kAXRaiseAction` 对最小化窗口通常是 no-op，所以必须先做这一步；AX 窗口匹配优先 `_AXUIElementGetWindow`（`dlsym`），失败时用“标题一致 + position/size 在 24 点容差内”回退。
+3. 如果窗口不在屏幕上（最小化或其他 Space），先通过 AX 找到窗口并取消最小化。`kAXRaiseAction` 对最小化窗口通常是 no-op，所以必须先做这一步；AX 窗口匹配优先 `_AXUIElementGetWindow`（`dlsym`，封装在 `AXWindow`），失败时用“标题一致 + position/size 在 24 点容差内”回退。
 4. `SkyLight.focus(windowID:pid:)`：`GetProcessForPID` 拿到 `ProcessSerialNumber`，调用 `_SLPSSetFrontProcessWithOptions(&psn, windowID, kCPSUserGenerated)`，再构造两条 `SLPSPostEventRecordTo` 记录把该窗口设为 key。成功时整个“应用置前 + 选中窗口置前 + 设 key”是一次 WindowServer 事务。
 5. `SkyLight` 不可用或被拒绝时回退：`NSRunningApplication.activate(options: [])`（不再使用 `.activateAllWindows`），再设置应用的 `kAXFrontmostAttribute = true`。
 6. 随后（快路径也会执行）对该窗口 `kAXRaiseAction`，并设置窗口自己的 `kAXMainAttribute` / `kAXFocusedAttribute`；不再给 app 写 `kAXFocusedWindowAttribute`，很多应用不支持。回退路径中找不到 AX 窗口时只激活所属应用。
@@ -186,6 +216,7 @@ macOS 没有公开 API 让一个普通应用“比其他应用优先”。这里
 | UI 状态 | 控制器和视图均为 `@MainActor`；窗口激活使用专用串行队列 |
 | 事件 tap | 专用线程 + 主线程派发；opening 队列；超时恢复；权限撤销时不再盲目重启 |
 | 窗口枚举 | 同步读取 CGWindowList；不调用 AX |
+| 焦点监听 | 专用串行队列调用 AX，0.25 秒超时；结果回主线程写入 `FocusHistory` |
 | 缩略图状态 | 串行 `stateQueue`，最多 4 个并发抓取 |
 | 悬停选中 | 40ms Timer + 指针移动阈值，不依赖非激活面板的 mouse-moved 事件 |
 | 迟到回调 | 每窗口 UUID token，超时后旧回调失效 |
@@ -226,31 +257,42 @@ Sources/NeoHyperSwitch/
     main.swift                 创建 NSApplication / AppDelegate，设置 .accessory
     AppDelegate.swift          装配服务、菜单栏、URL、登录项、诊断分流、reopen
     AppSettings.swift          UserDefaults 默认值、旧域迁移、恢复默认
-    SelfTest.swift             --self-test / --ui-test 报告与截图
+    SelfTest.swift             --self-test / --switch-test / --ui-test 诊断
+  Ordering/
+    FocusTracker.swift         接收系统事件，维护窗口使用顺序
+    FocusHistory.swift         窗口焦点历史（纯逻辑，有单元测试）
+    WindowOrdering.swift       排序方式、当前窗口、快速切换目标（纯逻辑，有单元测试）
+    RecencyList.swift          有上限、不重复的最近使用列表
   Switcher/
     SwitcherController.swift   pending → visible 状态机、键盘、搜索、提交
+    ScreenLocator.swift        选择屏幕、Cocoa → Quartz 坐标
     SwitcherPanel.swift        非激活面板、prepare / reveal / hide
     SwitcherView.swift         自动换行网格、整行滚动、40ms 悬停轮询
     WindowCardView.swift       预览 + 标题、选中样式、应用图标占位
   System/
     HotKeyTap.swift            CGEventTap 线程、快捷键匹配、事件排队
-    WindowEnumerator.swift     WindowQuery、CGWindowList 过滤与排序
+    WindowEnumerator.swift     WindowQuery；列表 → 过滤 → 次序
+    WindowServer.swift         CGWindowList 的类型化包装
+    WindowFilter.swift         哪些窗口值得切换
+    RunningApplications.swift  按 PID 缓存 NSRunningApplication
+    FocusedWindowObserver.swift  AX 监听前台应用的焦点窗口
+    AXWindow.swift             AX 属性读取、AX 窗口 → CGWindowID
     WindowActivator.swift      AX 匹配、取消最小化、SkyLight / 公开回退
     SkyLight.swift             dlsym 私有窗口前置 API
     ProcessPriority.swift      进程级 / 会话级 activity
     ThumbnailService.swift     ScreenCaptureKit 抓图、缓存、超时
-    AppOrderTracker.swift      PID / bundle-ID 应用 MRU
     AppIconCache.swift         应用图标缓存与预取
     Permissions.swift          权限预检、请求、打开系统设置
     Diagnostics.swift          OSLog、滚动文件日志、崩溃日志
   Models/
-    WindowInfo.swift           WindowInfo 与 KeyEventData
+    WindowInfo.swift           一个可切换的窗口
+    KeyEventData.swift         跨线程传递的按键
   UI/
     PreferencesWindowController.swift  工具栏式设置窗口、页面尺寸切换
     Preferences/
       PreferencesContentController.swift  页面基类、控件绑定
       GeneralPreferencesPane.swift        登录项、快捷键、显示延迟、屏幕、图标
-      WindowsPreferencesPane.swift        Space / 屏幕 / Mission Control / 排除应用
+      WindowsPreferencesPane.swift        次序 / Space / 屏幕 / Mission Control / 排除应用
       AppearancePreferencesPane.swift     尺寸、质量、主题、动画、大图标
       PermissionsPreferencesPane.swift    权限状态、Open Settings…、Recheck
       AboutPreferencesPane.swift          版本、链接、恢复默认
@@ -261,15 +303,17 @@ Sources/NeoHyperSwitch/
 Scripts/
   make-icon.swift               生成 Resources/NeoHyperSwitch.icns
   setup-signing.sh              创建 / 解锁本地签名身份
+Tests/NeoHyperSwitchTests/      窗口次序的单元测试（Swift Testing）
 Resources/Info.plist            bundle ID、LSUIElement、NSAppSleepDisabled、URL scheme
 build.sh                        构建、签名、可选安装到 /Applications
-Makefile                        build / run / install / icon / debug / test / clean
+Makefile                        build / run / install / icon / debug / test / self-test / switch-test / clean
 docs/ARCHITECTURE.md            本文
 ```
 
 ## 修改时注意
 
 - 不要在 `WindowEnumerator.snapshot` 里加入 Accessibility 或 ScreenCaptureKit 调用；打开路径必须保持同步。
+- 改动次序逻辑先改 `Ordering/` 的单元测试（`make test`），再用 `make switch-test` 在真实窗口上确认：`NSWorkspace`、`CGWindowList` 和 AX 的到达先后只有真机能验证。
 - 保持 pending → visible 两阶段：准备面板时不要 `orderFront`，否则快速 `⌘Tab` 会重新出现闪烁。
 - 网格保持固定卡片宽度、先换行后整行滚动、跟随选择；不要引入分页、页码或常驻搜索框。
 - hover 修改继续走 40ms 指针轮询和移动阈值，并保留 `isPanelVisible` 守卫。

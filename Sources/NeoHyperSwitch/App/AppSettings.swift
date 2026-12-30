@@ -124,6 +124,8 @@ final class AppSettings {
         static let hideAnimation = "hideAnimation"
         static let appIconBadge = "appIconBadge"
         static let appSwitcherWindowPreviews = "appSwitcherWindowPreviews"
+        static let windowSortMode = "windowSortMode"
+        static let appOrder = "appOrderBundleIDs"
     }
 
     private let defaults = UserDefaults.standard
@@ -153,7 +155,8 @@ final class AppSettings {
             Key.appearanceTheme: AppearanceTheme.system.rawValue,
             Key.hideAnimation: HideAnimation.none.rawValue,
             Key.appIconBadge: AppIconBadge.medium.rawValue,
-            Key.appSwitcherWindowPreviews: true
+            Key.appSwitcherWindowPreviews: true,
+            Key.windowSortMode: WindowSortMode.recentWindows.rawValue
         ])
     }
 
@@ -264,6 +267,30 @@ final class AppSettings {
         set { set(Key.includeAllWindows, newValue) }
     }
 
+    /// Whether windows are listed individually or together with the other
+    /// windows of their application.
+    var windowSortMode: WindowSortMode {
+        get { WindowSortMode(rawValue: defaults.integer(forKey: Key.windowSortMode)) ?? .recentWindows }
+        set { set(Key.windowSortMode, newValue.rawValue) }
+    }
+
+    /// Bundle IDs, most recently active first. State rather than a
+    /// preference, so changing it does not post `changedNotification`.
+    var appOrderBundleIDs: [String] {
+        defaults.stringArray(forKey: Key.appOrder) ?? []
+    }
+
+    func noteActivatedApp(_ bundleID: String) {
+        var order = RecencyList(limit: 64, elements: appOrderBundleIDs)
+        guard order.first != bundleID else { return }
+        order.promote(bundleID)
+        defaults.set(order.elements, forKey: Key.appOrder)
+    }
+
+    func clearAppOrder() {
+        defaults.removeObject(forKey: Key.appOrder)
+    }
+
     var screenChoice: ScreenChoice {
         get { ScreenChoice(rawValue: defaults.integer(forKey: Key.screenChoice)) ?? .active }
         set { set(Key.screenChoice, newValue.rawValue) }
@@ -332,11 +359,12 @@ final class AppSettings {
             Key.appearanceTheme,
             Key.hideAnimation,
             Key.appIconBadge,
-            Key.appSwitcherWindowPreviews
+            Key.appSwitcherWindowPreviews,
+            Key.windowSortMode,
+            Key.appOrder
         ] {
             defaults.removeObject(forKey: key)
         }
-        defaults.removeObject(forKey: "appOrderBundleIDs")
         registerDefaults()
         NotificationCenter.default.post(name: Self.changedNotification, object: nil)
     }
@@ -355,7 +383,7 @@ final class AppSettings {
             Key.currentAppModifiers, Key.currentAppKeyCode, Key.screenChoice,
             Key.shiftCyclesBackwards, Key.showInDock, Key.showInMenuBar,
             Key.showLargeAppIcons, Key.appearanceTheme, Key.hideAnimation,
-            Key.appIconBadge, "appOrderBundleIDs"
+            Key.appIconBadge, Key.appOrder
         ]
         var count = 0
         for (key, value) in legacy where carried.contains(key) {

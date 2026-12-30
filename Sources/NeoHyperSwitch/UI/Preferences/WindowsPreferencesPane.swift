@@ -53,7 +53,17 @@ final class WindowsPreferencesPane: PreferencesContentController, NSTableViewDat
         removeButton.setAccessibilityLabel("Remove selected excluded applications")
         removeButton.toolTip = "Remove selected apps from exclusions"
         let buttons = horizontal([add, removeButton, NSView()], spacing: 4)
+        let sortMode = popup(
+            WindowSortMode.allCases.map(\.title),
+            read: { AppSettings.shared.windowSortMode.rawValue },
+            write: { AppSettings.shared.windowSortMode = WindowSortMode(rawValue: $0) ?? .recentWindows }
+        )
+        sortMode.setAccessibilityLabel("Window order")
         install([
+            section("Window order", views: [
+                grid([("List windows by:", sortMode)]),
+                hint("“Most recent window” treats every window on its own. “App (grouped)” keeps each app’s windows next to each other. Either way, a quick ⌘Tab returns to the window you used last.")
+            ]), separator(),
             section("Window filters", views: [
                 checkbox("Include windows from other Spaces and minimized windows", key: \.includeOffscreenWindows),
                 checkbox("Include windows from other displays", key: \.includeOtherScreens),

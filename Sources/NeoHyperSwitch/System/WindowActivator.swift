@@ -23,16 +23,6 @@ enum WindowActivator {
         qos: .userInteractive
     )
 
-    private typealias AXGetWindowFunction = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
-
-    /// Long-standing private AX call that maps an AX window to its CGWindowID.
-    private static let getWindowFunction: AXGetWindowFunction? = {
-        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementGetWindow") else {
-            return nil
-        }
-        return unsafeBitCast(symbol, to: AXGetWindowFunction.self)
-    }()
-
     static func activate(_ window: WindowInfo) {
         queue.async {
             activateSync(window)
@@ -104,14 +94,7 @@ enum WindowActivator {
     private static func unminimizeIfNeeded(_ axWindow: AXUIElement) {
         AXUIElementSetMessagingTimeout(axWindow, 0.25)
         // kAXRaiseAction on a minimized window is a no-op in many apps.
-        var minimizedValue: CFTypeRef?
-        if AXUIElementCopyAttributeValue(
-            axWindow,
-            kAXMinimizedAttribute as CFString,
-            &minimizedValue
-        ) == .success,
-           let minimized = minimizedValue as? Bool,
-           minimized {
+        if AXWindow.attribute(kAXMinimizedAttribute, of: axWindow) == true {
             AXUIElementSetAttributeValue(
                 axWindow,
                 kAXMinimizedAttribute as CFString,
@@ -124,27 +107,21 @@ enum WindowActivator {
         for window: WindowInfo,
         in axApplication: AXUIElement
     ) -> AXUIElement? {
-        guard let axWindows: [AXUIElement] = copyAttribute(axApplication, kAXWindowsAttribute) else {
+        guard let axWindows: [AXUIElement] = AXWindow.attribute(kAXWindowsAttribute, of: axApplication) else {
             return nil
         }
 
-        if let getWindowFunction {
-            for axWindow in axWindows {
-                AXUIElementSetMessagingTimeout(axWindow, 0.2)
-                var windowID: CGWindowID = 0
-                if getWindowFunction(axWindow, &windowID) == .success, windowID == window.id {
-                    return axWindow
-                }
-            }
+        for axWindow in axWindows {
+            AXUIElementSetMessagingTimeout(axWindow, 0.2)
+            if AXWindow.windowID(of: axWindow) == window.id { return axWindow }
         }
 
         // Fallback matching is intentionally conservative. Title-only matching
         // can select the wrong window in apps with several identically titled
         // windows, so require both the title and the frame to agree.
         for axWindow in axWindows {
-            AXUIElementSetMessagingTimeout(axWindow, 0.2)
-            let title: String = copyAttribute(axWindow, kAXTitleAttribute) ?? ""
-            guard let frame = axFrame(of: axWindow) else { continue }
+            let title: String = AXWindow.attribute(kAXTitleAttribute, of: axWindow) ?? ""
+            guard let frame = AXWindow.frame(of: axWindow) else { continue }
             let titlesMatch = title == window.title || (title.isEmpty && window.title.isEmpty)
             if titlesMatch && framesAreClose(frame, window.frame) {
                 return axWindow
@@ -152,37 +129,6 @@ enum WindowActivator {
         }
 
         return nil
-    }
-
-    private static func copyAttribute<T>(_ element: AXUIElement, _ attribute: String) -> T? {
-        var value: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
-        guard result == .success, let value else { return nil }
-        return value as? T
-    }
-
-    private static func axFrame(of window: AXUIElement) -> CGRect? {
-        guard
-            let position = axPoint(of: window, attribute: kAXPositionAttribute),
-            let size = axSize(of: window)
-        else { return nil }
-        return CGRect(origin: position, size: size)
-    }
-
-    private static func axPoint(of element: AXUIElement, attribute: String) -> CGPoint? {
-        guard let value: AXValue = copyAttribute(element, attribute) else { return nil }
-        guard AXValueGetType(value) == .cgPoint else { return nil }
-        var point = CGPoint.zero
-        guard AXValueGetValue(value, .cgPoint, &point) else { return nil }
-        return point
-    }
-
-    private static func axSize(of element: AXUIElement) -> CGSize? {
-        guard let value: AXValue = copyAttribute(element, kAXSizeAttribute) else { return nil }
-        guard AXValueGetType(value) == .cgSize else { return nil }
-        var size = CGSize.zero
-        guard AXValueGetValue(value, .cgSize, &size) else { return nil }
-        return size
     }
 
     private static func framesAreClose(_ lhs: CGRect, _ rhs: CGRect) -> Bool {

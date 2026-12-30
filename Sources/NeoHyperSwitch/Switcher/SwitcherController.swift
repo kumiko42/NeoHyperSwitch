@@ -18,10 +18,11 @@ final class SwitcherController {
     private let panel: SwitcherPanel
     private let view: SwitcherView
     private let thumbnailService: ThumbnailService
-    private let appOrder: AppOrderTracker
+    private let focusTracker: FocusTracker
     private let iconCache = AppIconCache()
 
-    private var windows: [WindowInfo] = []
+    private var snapshot = WindowSnapshot()
+    private var windows: [WindowInfo] { snapshot.windows }
     private var images: [CGWindowID: NSImage] = [:]
     private var selectedIndex = 0
     private var searchBuffer = ""
@@ -44,9 +45,9 @@ final class SwitcherController {
     var onVisibilityChanged: ((Bool) -> Void)?
     var onPermissionIssue: ((String) -> Void)?
 
-    init(thumbnailService: ThumbnailService, appOrder: AppOrderTracker) {
+    init(thumbnailService: ThumbnailService, focusTracker: FocusTracker) {
         self.thumbnailService = thumbnailService
-        self.appOrder = appOrder
+        self.focusTracker = focusTracker
         self.panel = SwitcherPanel()
         self.view = SwitcherView()
 
@@ -94,19 +95,19 @@ final class SwitcherController {
 
     private func prefetchPreviews() {
         guard Permissions.screenRecording else { return }
-        let screen = selectedScreen()
-        let snapshot = WindowEnumerator.snapshot(
-            .fromSettings(screenFrame: screen.map { quartzFrame(for: $0) }),
-            appOrder: appOrder
-        )
-        guard !snapshot.isEmpty else { return }
-        for window in snapshot {
+        let screen = ScreenLocator.switcherScreen()
+        let windows = WindowEnumerator.snapshot(
+            .fromSettings(screenFrame: screen.map(ScreenLocator.quartzFrame)),
+            focusTracker: focusTracker
+        ).windows
+        guard !windows.isEmpty else { return }
+        for window in windows {
             _ = iconCache.icon(for: window.bundleID, pid: window.pid)
         }
         thumbnailService.setBackingScale(screen?.backingScaleFactor ?? 2)
         thumbnailService.setMaxPixelWidth(AppSettings.shared.thumbnailQuality.maxPixelWidth)
-        thumbnailService.prepare(windows: snapshot)
-        Log.info("Prefetching previews for \(snapshot.count) on-screen windows")
+        thumbnailService.prepare(windows: windows)
+        Log.info("Prefetching previews for \(windows.count) on-screen windows")
     }
 
     private func schedulePrefetch(after delay: TimeInterval) {
@@ -275,11 +276,6 @@ final class SwitcherController {
         close()
     }
 
-    func resetOrder() {
-        appOrder.reset()
-        Log.info("Application order reset")
-    }
-
     @discardableResult
     func saveSnapshot(to url: URL) -> Bool {
         guard isOpen, let content = panel.contentView else { return false }
@@ -312,51 +308,33 @@ final class SwitcherController {
         prefetchWorkItem?.cancel()
         prefetchWorkItem = nil
         let startedAt = ProcessInfo.processInfo.systemUptime
-        guard let screen = selectedScreen() else {
+        guard let screen = ScreenLocator.switcherScreen() else {
             Log.error("No screen available to show switcher")
             onVisibilityChanged?(false)
             return
         }
 
-        var snapshot = WindowEnumerator.snapshot(
-            .fromSettings(screenFrame: quartzFrame(for: screen)),
-            appOrder: appOrder
+        let snapshot = WindowEnumerator.snapshot(
+            .fromSettings(
+                screenFrame: ScreenLocator.quartzFrame(for: screen),
+                frontmostAppOnly: currentAppOnly
+            ),
+            focusTracker: focusTracker
         )
-        if currentAppOnly {
-            let ownPID = ProcessInfo.processInfo.processIdentifier
-            let workspaceFrontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier
-            let frontmostPID = workspaceFrontmost.flatMap { $0 == ownPID ? nil : $0 }
-                ?? snapshot.first?.pid
-            if let frontmostPID {
-                snapshot = snapshot.filter { $0.pid == frontmostPID }
-            }
-        }
         let afterSnapshot = ProcessInfo.processInfo.systemUptime
-        guard !snapshot.isEmpty else {
+        guard !snapshot.windows.isEmpty else {
             NSSound.beep()
             onVisibilityChanged?(false)
             Log.info("No switchable windows found")
             return
         }
 
-        windows = snapshot
+        self.snapshot = snapshot
         searchBuffer = ""
-        if snapshot.count <= 1 {
-            selectedIndex = 0
-        } else {
-            selectedIndex = backwards ? snapshot.count - 1 : 1
-        }
+        selectedIndex = snapshot.initialIndex(backwards: backwards)
         self.commitOnCommandRelease = commitOnCommandRelease
 
         images.removeAll(keepingCapacity: true)
-        for window in snapshot {
-            if let cgImage = thumbnailService.cachedImage(for: window.id) {
-                images[window.id] = NSImage(
-                    cgImage: cgImage,
-                    size: NSSize(width: cgImage.width, height: cgImage.height)
-                )
-            }
-        }
 
         isOpen = true
         isPanelVisible = false
@@ -386,24 +364,20 @@ final class SwitcherController {
         // Laying out the strip costs 10–60 ms. Do it on the next run-loop
         // turn instead of right now: if ⌘ was already released (a quick tap),
         // that event is processed first and the switch happens without any
-        // layout at all. Otherwise the layout is ready long before the reveal.
+        // layout or capture at all. Otherwise the panel is ready long before
+        // the reveal.
         sessionScreen = screen
         needsLayout = true
         DispatchQueue.main.async { [weak self] in
-            self?.layoutPanelIfNeeded()
+            self?.preparePanelIfNeeded()
         }
-        let afterLayout = ProcessInfo.processInfo.systemUptime
-
-        thumbnailService.setBackingScale(screen.backingScaleFactor)
-        thumbnailService.setMaxPixelWidth(AppSettings.shared.thumbnailQuality.maxPixelWidth)
-        thumbnailService.beginInteractiveSession(windows: snapshot)
 
         Log.info(String(
             format: "Session started with %d windows on %@, selected=%d, prepared in %.1fms (snapshot=%.1f), reveal in %.0fms",
-            snapshot.count,
+            windows.count,
             screen.localizedName,
             selectedIndex,
-            (afterLayout - startedAt) * 1000,
+            (ProcessInfo.processInfo.systemUptime - startedAt) * 1000,
             (afterSnapshot - startedAt) * 1000,
             revealDelay * 1000
         ))
@@ -421,11 +395,16 @@ final class SwitcherController {
         }
     }
 
-    /// Lays the strip out off screen for the current session (once).
-    private func layoutPanelIfNeeded() {
+    /// Lays the strip out off screen for the current session (once), with the
+    /// previews we already have, and requests fresh ones.
+    private func preparePanelIfNeeded() {
         guard isOpen, needsLayout, let screen = sessionScreen else { return }
         needsLayout = false
         let startedAt = ProcessInfo.processInfo.systemUptime
+        for window in windows {
+            guard let cgImage = thumbnailService.cachedImage(for: window.id) else { continue }
+            images[window.id] = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+        }
         panel.prepare(on: screen)
         view.frame = panel.contentView?.bounds ?? NSRect(origin: .zero, size: screen.frame.size)
         view.beginSession()
@@ -435,6 +414,10 @@ final class SwitcherController {
         view.setTheme(AppSettings.shared.appearanceTheme)
         view.update(windows: windows, selectedIndex: selectedIndex, images: images)
         Log.debug(String(format: "Strip laid out in %.1fms", (ProcessInfo.processInfo.systemUptime - startedAt) * 1000))
+
+        thumbnailService.setBackingScale(screen.backingScaleFactor)
+        thumbnailService.setMaxPixelWidth(AppSettings.shared.thumbnailQuality.maxPixelWidth)
+        thumbnailService.beginInteractiveSession(windows: windows)
     }
 
     /// Second phase of a session: put the prepared panel on screen.
@@ -442,7 +425,7 @@ final class SwitcherController {
         revealWorkItem?.cancel()
         revealWorkItem = nil
         guard isOpen, !isPanelVisible else { return }
-        layoutPanelIfNeeded()
+        preparePanelIfNeeded()
         isPanelVisible = true
         view.rearmHoverGate()
         panel.reveal()
@@ -514,7 +497,7 @@ final class SwitcherController {
 
     private func clearSessionData() {
         view.endSession()
-        windows.removeAll(keepingCapacity: true)
+        snapshot = WindowSnapshot()
         images.removeAll(keepingCapacity: true)
         searchBuffer = ""
         selectedIndex = 0
@@ -585,6 +568,7 @@ final class SwitcherController {
         }
         let targetIndex = index ?? selectedIndex
         let target = windows.indices.contains(targetIndex) ? windows[targetIndex] : nil
+        let origin = snapshot.currentID
         let heldFor = (ProcessInfo.processInfo.systemUptime - sessionStartedAt) * 1000
 
         close()
@@ -599,6 +583,7 @@ final class SwitcherController {
             heldFor
         ))
 
+        focusTracker.recordSwitch(to: target, from: origin)
         // No artificial delay: the panel is non-activating, so the target app
         // can be brought forward in the same run-loop turn the panel leaves.
         if target.pid == ProcessInfo.processInfo.processIdentifier {
@@ -628,35 +613,5 @@ final class SwitcherController {
         )
         images[windowID] = image
         view.setImage(image, for: windowID)
-    }
-
-    private func selectedScreen() -> NSScreen? {
-        switch AppSettings.shared.screenChoice {
-        case .active:
-            return screenUnderMouse()
-        case .main:
-            return NSScreen.main ?? NSScreen.screens.first
-        }
-    }
-
-    /// CGWindowList bounds use Quartz coordinates (origin at the top-left of
-    /// the primary display), while NSScreen.frame uses Cocoa coordinates
-    /// (origin at the bottom-left). Convert before comparing.
-    private func quartzFrame(for screen: NSScreen) -> CGRect {
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
-        return CGRect(
-            x: screen.frame.minX,
-            y: primaryHeight - screen.frame.maxY,
-            width: screen.frame.width,
-            height: screen.frame.height
-        )
-    }
-
-    private func screenUnderMouse() -> NSScreen? {
-        let mouse = NSEvent.mouseLocation
-        if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) {
-            return screen
-        }
-        return NSScreen.main ?? NSScreen.screens.first
     }
 }

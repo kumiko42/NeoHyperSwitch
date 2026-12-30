@@ -2,6 +2,26 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的结构，版本号使用语义化版本。
 
+## [Unreleased]
+
+### 新增
+
+- Windows 页新增 `List windows by`：`Most recent window`（默认，每个窗口单独按最近使用排序）或 `App (grouped)`（同一应用的窗口排在一起）。
+- 单元测试（`make test`，覆盖窗口次序逻辑）和 `make switch-test`（真实切换几次并检查结果）；原 `make test` 的诊断改名为 `make self-test`，并报告当前窗口、快速 `⌘Tab` 的目标和枚举耗时。
+
+### 变更
+
+- 窗口次序改为记录每个**窗口**的焦点历史，不再只记录应用。来源是本应用自己的切换、`NSWorkspace` 激活通知，以及对前台应用的 Accessibility 焦点监听（后台队列，0.25 秒超时，不在打开路径上）。
+- 菜单栏 `Reset Application Order` 改名为 `Reset Window Order`。
+- 枚举窗口时缓存 `NSRunningApplication`，本机 14 个窗口的枚举中位数从约 2.1 ms 降到约 0.4 ms；缩略图准备推迟到面板布局时。
+- 代码结构：`AppOrderTracker` 拆为 `Ordering/` 下的纯逻辑与系统接入两部分；`WindowEnumerator` 拆出 `WindowServer`、`WindowFilter`；AX 辅助函数集中到 `AXWindow`；屏幕选择移到 `ScreenLocator`。
+
+### 修复
+
+- 修复同一应用有多个窗口时，快速 `⌘Tab` 切到该应用的另一个窗口、而不是回到上一个应用的问题。两种排序方式下，快速 `⌘Tab` 都回到上一个使用的窗口。
+- 修复前台应用没有可列出的窗口，或当前窗口在另一块屏幕上时，快速 `⌘Tab` 跳过最近使用的窗口的问题。
+- 修复 `Restore Defaults…` 后应用顺序会被内存中的旧记录写回的问题。
+
 ## [2.0.0] - 2026-11-06
 
 ### 新增

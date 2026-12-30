@@ -21,7 +21,7 @@ NeoHyperSwitch 是一个面向现代 macOS 的**窗口级切换器**。按下 `�
 - 鼠标悬停选中，滚轮切换选择，点击卡片激活；点击条外区域取消。
 - 默认只显示当前屏幕、当前 Space 的可见窗口；可在设置中包含其他 Space / 屏幕的窗口。
 - 默认开启“包含 Mission Control 会显示的所有窗口”：额外列出浮层、模态对话框、后台代理/XPC 服务和 NeoHyperSwitch 自己的设置/引导窗口，并排除 Dock、控制中心、通知中心等系统 UI。
-- 应用 MRU 按 bundle ID 持久化；当前前台应用排第一，上一个应用排第二。
+- 按窗口记录最近使用顺序：当前窗口排第一，上一个使用的窗口排第二，同一应用的多个窗口互不影响。也可在设置中改为按应用分组排列；两种方式下快速 `⌘Tab` 都回到上一个使用的窗口。
 - 缩略图内存缓存；应用启动后在后台预取窗口、图标和缩略图。
 - 激活不做人为延迟：优先用 SkyLight 私有 API 一次把目标窗口提到最前，失败时自动回退到公开 API；缩略图尺寸/质量、主题、大图标、隐藏动画、排除应用、登录时启动均可配置；菜单栏权限状态与 Setup 引导；URL 命令。
 - 菜单栏使用自绘的模板图标（窗口卡片条），不再是系统“屏幕镜像”图标；应用图标由 `Scripts/make-icon.swift` 生成。
@@ -111,7 +111,9 @@ make install
 ```bash
 make build   # 等同于 ./build.sh
 make debug   # 只执行 swift build（debug），不组装 .app
-make test    # 构建并运行 --self-test，输出 ~/Library/Logs/NeoHyperSwitch/self-test.log
+make test    # 运行单元测试（窗口次序逻辑），不需要系统权限
+make self-test    # 构建并运行 --self-test，输出 ~/Library/Logs/NeoHyperSwitch/self-test.log
+make switch-test  # 构建并在最近两个窗口间真实切换几次，检查结果（约 6 秒，期间不要操作键盘）
 make icon    # 重新生成 Resources/NeoHyperSwitch.icns
 make clean   # 删除 .build、.build-codex 和 dist
 
@@ -132,7 +134,7 @@ swift Scripts/make-icon.swift   # 直接运行图标脚本
 - 面板位于鼠标所在屏幕，横条水平居中并略高于屏幕中心（约 49–50%）。切换器打开期间，其他 `⌘` 组合键会被吞掉，不会发送到后台应用。
 - Preferences / Setup 会在当前 Space 打开并置于最前。应用已经在运行时再次打开它（Finder、Spotlight、Launchpad、`open -a NeoHyperSwitch`）会显示 Preferences；菜单栏图标和 Dock 图标都隐藏时，这就是回到设置的入口。
 
-菜单栏菜单还提供：Show Switcher、Preferences…、Window Filters…、Permissions 子菜单（Accessibility / Screen Recording / Input Monitoring 状态、Setup…、Recheck）、Launch at Login、Reset Application Order、About NeoHyperSwitch、Quit NeoHyperSwitch。
+菜单栏菜单还提供：Show Switcher、Preferences…、Window Filters…、Permissions 子菜单（Accessibility / Screen Recording / Input Monitoring 状态、Setup…、Recheck）、Launch at Login、Reset Window Order、About NeoHyperSwitch、Quit NeoHyperSwitch。
 
 ## URL 命令
 
@@ -163,6 +165,7 @@ URL 由 `AppDelegate` 的 URL 处理入口响应，两个 scheme 都在 `Resourc
 | General | Press Shift to cycle backwards | 开启 | 开启后单独按/按住 Shift 后退；关闭后 Shift 不参与反向切换 |
 | General | Show icon in menu bar | 开启 | 隐藏后可用重新打开应用的方式回到 Preferences |
 | General | Show icon in Dock | 关闭 | 可选显示 Dock 图标 |
+| Windows | List windows by | Most recent window | Most recent window：每个窗口单独按最近使用排序；App (grouped)：同一应用的窗口排在一起。快速 `⌘Tab` 都回到上一个使用的窗口 |
 | Windows | Include windows from other Spaces and minimized windows | 关闭 | 对应旧版“离屏窗口”；默认只列当前 Space 的可见窗口 |
 | Windows | Include windows from other displays | 关闭 | 多显示器时只列当前屏幕窗口 |
 | Windows | Include all windows that Mission Control shows | 开启 | 额外列出浮层/模态对话框、后台代理窗口和本应用自己的设置/引导窗口 |
@@ -178,7 +181,7 @@ URL 由 `AppDelegate` 的 URL 处理入口响应，两个 scheme 都在 `Resourc
 
 菜单栏 **Window Filters…** 和 `neohyperswitch://filters` 会直接打开 Preferences 的 Windows 页。
 
-设置保存在 `UserDefaults`（bundle ID `io.github.kumiko42.neohyperswitch`）。如需恢复默认值，可在 About 页点 **Restore Defaults…**（会重置快捷键、窗口过滤、外观和应用顺序；macOS 权限和登录项保持不变），或退出应用后执行：
+设置保存在 `UserDefaults`（bundle ID `io.github.kumiko42.neohyperswitch`）。如需恢复默认值，可在 About 页点 **Restore Defaults…**（会重置快捷键、窗口次序与过滤、外观；macOS 权限和登录项保持不变），或退出应用后执行：
 
 ```bash
 defaults delete io.github.kumiko42.neohyperswitch
@@ -191,7 +194,7 @@ defaults delete io.github.kumiko42.neohyperswitch
 ```text
 CGEventTap（独立线程，.userInteractive）
     └─ 主线程 → SwitcherController
-        ├─ pending：WindowQuery + WindowEnumerator（CGWindowList + bundle-ID MRU）
+        ├─ pending：WindowEnumerator（WindowServer → WindowFilter → WindowOrdering）
         │            → 面板在屏幕外完成布局，不绘制
         ├─ showDelay 到期 → panel.reveal()
         ├─ SwitcherPanel / SwitcherView / WindowCardView：自动换行的预览网格
@@ -199,6 +202,7 @@ CGEventTap（独立线程，.userInteractive）
                      ├─ SkyLight.focus（私有 API，一次事务）
                      └─ 回退：NSRunningApplication.activate + AX raise
 
+FocusTracker：自己的切换 + NSWorkspace 激活 + 后台 AX 焦点监听 → 窗口最近使用顺序
 ThumbnailService：ScreenCaptureKit 异步抓取 → NSCache → 逐张回填
 ProcessPriority：进程级 activity + 会话级 .latencyCritical，避免 App Nap 降级
 ```
@@ -306,11 +310,14 @@ tccutil reset ScreenCapture io.github.kumiko42.neohyperswitch
 # 枚举窗口、抓取缩略图并写报告
 open -n dist/NeoHyperSwitch.app --args --self-test
 
+# 连按几次 ⌘Tab，检查是否在最近两个窗口间来回切换
+open -n dist/NeoHyperSwitch.app --args --switch-test
+
 # 打开面板并截图
 open -n dist/NeoHyperSwitch.app --args --ui-test
 ```
 
-两者都会在结束时退出。`--self-test` 写入 `self-test.log` 和 `self-test-thumbnail.png`，`--ui-test` 写入 `self-test-panel.png`，文件都在 `~/Library/Logs/NeoHyperSwitch/`。报告包含权限、事件 tap、SkyLight 是否可用、窗口数量和窗口列表；没有屏幕录制权限时缩略图数量为 0。
+三者都会在结束时退出。`--switch-test` 写入 `switch-test.log`。`--self-test` 写入 `self-test.log` 和 `self-test-thumbnail.png`，`--ui-test` 写入 `self-test-panel.png`，文件都在 `~/Library/Logs/NeoHyperSwitch/`。报告包含权限、事件 tap、SkyLight 是否可用、窗口数量和窗口列表；没有屏幕录制权限时缩略图数量为 0。
 
 ## 已知限制
 
@@ -328,7 +335,8 @@ open -n dist/NeoHyperSwitch.app --args --ui-test
 - “Show full size previews on hover”、背景颜色和模糊背景未实现。
 - 切换器一次只在一个屏幕上显示（鼠标/主屏，可在 General 选择），不会同时在多屏铺开。
 - 面板设置了 `sharingType = .none`，默认不会出现在系统截图/屏幕共享画面中；`--ui-test` 通过视图渲染生成面板截图。
-- 仓库当前没有 XCTest target；`make test` 运行的是 `--self-test` 诊断模式，验证仍以手动运行和日志为主。
+- 单元测试只覆盖窗口次序逻辑；界面、激活和缩略图仍以 `make self-test`、`make switch-test`、手动运行和日志为主。
+- 窗口的使用顺序只在运行期间记录；启动时按屏幕上的前后层叠顺序估计。不支持 Accessibility 焦点通知的应用，应用内连续切换多个窗口时可能只记住最后一个。
 
 ## 与旧版 HyperSwitch 的关系
 
