@@ -22,6 +22,7 @@
 
 - 修复同一应用有多个窗口时，快速 `⌘Tab` 切到该应用的另一个窗口、而不是回到上一个应用的问题。两种排序方式下，快速 `⌘Tab` 都回到上一个使用的窗口。
 - 修复前台应用没有可列出的窗口，或当前窗口在另一块屏幕上时，快速 `⌘Tab` 跳过最近使用的窗口的问题。
+- 修复预览图上下或左右的黑边：预览框改为窗口自己的长宽比，不再垫黑色底板；缩略图未到时显示淡色占位，窄窗口的应用图标也不再被裁掉。
 - 修复 `Restore Defaults…` 后应用顺序会被内存中的旧记录写回的问题。
 - 合盖睡眠、开盖后切换器失效：真正原因是 Chrome、ChatGPT 等应用失焦后仍占着 Secure Event Input，macOS 在此期间不把按键交给任何事件 tap，`⌘Tab` 回落到系统切换器。新增 `SecureInputHotKeys`：每 0.25 秒检查 `IsSecureEventInputEnabled()`，开启时临时关闭系统 `⌘Tab` / `⌘⇧Tab` / `` ⌘` `` symbolic hotkey，并用 Carbon `RegisterEventHotKey` 注册切换快捷键；面板打开期间额外注册「修饰键 + Esc / Return / 方向键」。松开 `⌘` 仍由标志位轮询提交。Secure Input 释放、退出或收到 SIGTERM / SIGINT / SIGHUP 时恢复系统快捷键，启动时也会先恢复一次，防止上次崩溃留下关闭状态。日志会记录持有 Secure Input 的进程。
 

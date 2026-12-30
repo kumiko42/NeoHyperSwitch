@@ -1,5 +1,24 @@
 import AppKit
 
+/// Where a preview goes inside its slot on a card.
+enum PreviewLayout {
+    /// The largest rectangle with the proportions of `size` that fits in
+    /// `slot`, centred and on whole points. The preview takes the shape of its
+    /// window, so there is never an empty band next to it.
+    static func fit(_ size: CGSize, in slot: CGRect) -> CGRect {
+        guard size.width > 0, size.height > 0, slot.width > 0, slot.height > 0 else { return slot }
+        let scale = min(slot.width / size.width, slot.height / size.height)
+        let width = max(1, (size.width * scale).rounded())
+        let height = max(1, (size.height * scale).rounded())
+        return CGRect(
+            x: slot.minX + ((slot.width - width) / 2).rounded(),
+            y: slot.minY + ((slot.height - height) / 2).rounded(),
+            width: width,
+            height: height
+        )
+    }
+}
+
 @MainActor
 final class WindowCardView: NSView {
     var onActivate: ((Int) -> Void)?
@@ -17,6 +36,8 @@ final class WindowCardView: NSView {
     private var isDarkTheme = true
     private var isSelected = false
     private var currentAppIcon: NSImage?
+    /// Proportions of the window, used until its preview arrives.
+    private var windowSize = CGSize.zero
 
     private let thumbnailBackground = NSView()
     private let thumbnailView = NSImageView()
@@ -43,11 +64,11 @@ final class WindowCardView: NSView {
         layer?.backgroundColor = NSColor.clear.cgColor
 
         thumbnailBackground.wantsLayer = true
-        thumbnailBackground.layer?.cornerRadius = 3
+        thumbnailBackground.layer?.cornerRadius = 4
         thumbnailBackground.layer?.masksToBounds = true
-        thumbnailBackground.layer?.backgroundColor = NSColor(calibratedWhite: 0.04, alpha: 1).cgColor
 
-        thumbnailView.imageScaling = .scaleProportionallyUpOrDown
+        // The view already has the proportions of the image.
+        thumbnailView.imageScaling = .scaleAxesIndependently
         thumbnailView.imageAlignment = .alignCenter
         thumbnailView.wantsLayer = true
 
@@ -72,8 +93,9 @@ final class WindowCardView: NSView {
 
         addSubview(thumbnailBackground)
         thumbnailBackground.addSubview(thumbnailView)
-        thumbnailBackground.addSubview(placeholderIcon)
-        thumbnailBackground.addSubview(appIconOverlay)
+        // Not inside the preview: a narrow window must not clip its icon.
+        addSubview(placeholderIcon)
+        addSubview(appIconOverlay)
         addSubview(titleLabel)
     }
 
@@ -87,6 +109,7 @@ final class WindowCardView: NSView {
         self.index = index
         self.windowID = window.id
         currentAppIcon = appIconImage
+        windowSize = window.frame.size
         titleLabel.stringValue = window.displayTitle
         titleLabel.toolTip = "\(window.appName)\n\(window.displayTitle)"
         toolTip = titleLabel.toolTip
@@ -111,6 +134,18 @@ final class WindowCardView: NSView {
                 placeholderIcon.image = icon
             }
         }
+        updatePreviewBackground()
+        needsLayout = true
+    }
+
+    /// Only a missing preview gets a faint backing. A real preview has none:
+    /// it would show as dark bands beside the image and in its round corners.
+    private func updatePreviewBackground() {
+        let placeholder = isDarkTheme
+            ? NSColor(calibratedWhite: 1, alpha: 0.08)
+            : NSColor(calibratedWhite: 0, alpha: 0.06)
+        thumbnailBackground.layer?.backgroundColor =
+            (thumbnailView.image == nil ? placeholder : .clear).cgColor
     }
 
     func setSelected(_ selected: Bool) {
@@ -135,9 +170,7 @@ final class WindowCardView: NSView {
 
     func applyTheme(isDark: Bool) {
         isDarkTheme = isDark
-        thumbnailBackground.layer?.backgroundColor = isDark
-            ? NSColor(calibratedWhite: 0.04, alpha: 1).cgColor
-            : NSColor(calibratedWhite: 0.88, alpha: 1).cgColor
+        updatePreviewBackground()
         setSelected(isSelected)
         needsLayout = true
     }
@@ -148,24 +181,20 @@ final class WindowCardView: NSView {
         let labelHeight: CGFloat = 18
         let gap: CGFloat = 4
 
-        thumbnailBackground.frame = NSRect(
+        let slot = NSRect(
             x: padding,
             y: padding,
             width: max(0, bounds.width - padding * 2),
             height: max(0, bounds.height - padding - labelHeight - gap - 2)
         )
+        let preview = PreviewLayout.fit(thumbnailView.image?.size ?? windowSize, in: slot)
+        thumbnailBackground.frame = preview
         thumbnailView.frame = thumbnailBackground.bounds
-        placeholderIcon.frame = thumbnailBackground.bounds.insetBy(
-            dx: max(0, thumbnailBackground.bounds.width * (largeAppIcons ? 0.22 : 0.34)),
-            dy: max(0, thumbnailBackground.bounds.height * (largeAppIcons ? 0.20 : 0.32))
-        )
-        let overlaySize = appIconBadge.size(forPreviewWidth: thumbnailBackground.bounds.width) ?? 0
-        appIconOverlay.frame = NSRect(
-            x: (thumbnailBackground.bounds.width - overlaySize) / 2,
-            y: (thumbnailBackground.bounds.height - overlaySize) / 2,
-            width: overlaySize,
-            height: overlaySize
-        )
+
+        let placeholderSize = min(slot.width, slot.height) * (largeAppIcons ? 0.6 : 0.36)
+        placeholderIcon.frame = centered(placeholderSize, in: preview)
+        // Sized by the slot, so all icons match whatever the window's shape.
+        appIconOverlay.frame = centered(appIconBadge.size(forPreviewWidth: slot.width) ?? 0, in: preview)
 
         titleLabel.frame = NSRect(
             x: padding,
@@ -173,6 +202,10 @@ final class WindowCardView: NSView {
             width: max(0, bounds.width - padding * 2),
             height: labelHeight
         )
+    }
+
+    private func centered(_ side: CGFloat, in rect: NSRect) -> NSRect {
+        NSRect(x: rect.midX - side / 2, y: rect.midY - side / 2, width: side, height: side)
     }
 
     override func mouseDown(with event: NSEvent) {
