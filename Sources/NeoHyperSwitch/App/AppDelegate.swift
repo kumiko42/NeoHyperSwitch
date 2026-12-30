@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var switcher: SwitcherController!
     private var hotKeyTap: HotKeyTap!
+    private let secureInputHotKeys = SecureInputHotKeys()
     private var statusBar: StatusBarController!
     private var onboarding: OnboardingWindowController?
     private var preferences: PreferencesWindowController?
@@ -51,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let tapStarted = hotKeyTap.start()
+        secureInputHotKeys.start()
         statusBar.setWarning(!(Permissions.accessibility && Permissions.screenRecording))
         statusBar.refresh()
 
@@ -99,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         hotKeyTap?.stop()
+        secureInputHotKeys.stop()
         if let settingsObserver {
             NotificationCenter.default.removeObserver(settingsObserver)
         }
@@ -151,14 +154,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func wireHotKeyTap() {
         hotKeyTap.onCmdTab = { [weak self] shift, currentApp in
             MainActor.assumeIsolated {
-                let backwards = shift && AppSettings.shared.shiftCyclesBackwards
-                self?.switcher.handleCmdTab(backwards: backwards, currentApp: currentApp)
+                self?.handleSwitcherShortcut(shift: shift, currentApp: currentApp)
             }
         }
         hotKeyTap.onKeyDown = { [weak self] data in
             MainActor.assumeIsolated {
                 self?.switcher.handleKeyDown(data)
             }
+        }
+        // Same entry points while Secure Input blinds the event tap.
+        secureInputHotKeys.onHotKey = { [weak self] shift, currentApp in
+            self?.handleSwitcherShortcut(shift: shift, currentApp: currentApp)
+        }
+        secureInputHotKeys.onKeyDown = { [weak self] data in
+            self?.switcher.handleKeyDown(data)
         }
         hotKeyTap.onCommandReleased = { [weak self] in
             MainActor.assumeIsolated {
@@ -172,6 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         switcher.onVisibilityChanged = { [weak self] open in
             self?.hotKeyTap.setSwitcherOpen(open)
+            self?.secureInputHotKeys.setSwitcherOpen(open)
         }
         switcher.onPermissionIssue = { [weak self] message in
             Log.error("Thumbnail permission issue: \(message)")
@@ -186,6 +196,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.statusBar.refresh()
             }
         }
+    }
+
+    private func handleSwitcherShortcut(shift: Bool, currentApp: Bool) {
+        let backwards = shift && settings.shiftCyclesBackwards
+        switcher.handleCmdTab(backwards: backwards, currentApp: currentApp)
     }
 
     private func wireStatusBar() {
@@ -218,15 +233,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func applySettings() {
         let settings = AppSettings.shared
-        hotKeyTap.configure(
-            HotKeyConfiguration(
-                allWindowsEnabled: settings.allWindowsEnabled,
-                allWindowsModifiers: CGEventFlags(rawValue: UInt64(settings.allWindowsModifiers)),
-                currentAppEnabled: settings.currentAppEnabled,
-                currentAppModifiers: CGEventFlags(rawValue: UInt64(settings.currentAppModifiers)),
-                currentAppKeyCode: settings.currentAppKeyCode
-            )
+        let hotKeys = HotKeyConfiguration(
+            allWindowsEnabled: settings.allWindowsEnabled,
+            allWindowsModifiers: CGEventFlags(rawValue: UInt64(settings.allWindowsModifiers)),
+            currentAppEnabled: settings.currentAppEnabled,
+            currentAppModifiers: CGEventFlags(rawValue: UInt64(settings.currentAppModifiers)),
+            currentAppKeyCode: settings.currentAppKeyCode
         )
+        hotKeyTap.configure(hotKeys)
+        secureInputHotKeys.configure(hotKeys)
         NSApp.setActivationPolicy(settings.showInDock ? .regular : .accessory)
         statusBar.setVisible(settings.showInMenuBar)
         statusBar.refresh()

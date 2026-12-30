@@ -64,7 +64,16 @@ CGEventTap（独立线程，.userInteractive）
 - `flagsChanged` 检测 Shift 变化并通知 `onShiftChanged`；检测到 Command 松开时调用 `onCommandReleased`，是否提交由 `SwitcherController` 的 `commitOnCommandRelease` 决定。
 - `.tapDisabledByTimeout` 自动重新启用；`.tapDisabledByUserInput` 只在 `AXIsProcessTrusted()` 为真时重新启用，否则停止并通知 `onTapUnavailable`，避免系统输入卡死。应用在系统唤醒或会话激活时重启 tap，退出时停止。
 
-事件 tap 需要辅助功能或输入监控权限。应用有意不关闭系统 symbolic hotkey；Secure Input 开启时系统不会把按键交给 tap，macOS 可能回退到原生 Cmd+Tab，这不是应用实现的 Carbon 兜底。
+事件 tap 需要辅助功能或输入监控权限。平时应用不关闭系统 symbolic hotkey，只靠 tap 吞掉 `⌘Tab`。
+
+Secure Input 开启时（密码框、锁屏，或 Chrome / ChatGPT 这类应用失焦后没释放），系统不把按键交给任何 tap。`SecureInputHotKeys`（`System/SecureInputHotKeys.swift`）每 0.25 秒检查 `IsSecureEventInputEnabled()`，开启期间：
+
+- 用私有 `CGSSetSymbolicHotKeyEnabled` 关闭 symbolic hotkey 1 / 2（`⌘Tab` / `⌘⇧Tab`），当前应用快捷键是 `` ⌘` `` 时再关闭 6；
+- 用 Carbon `RegisterEventHotKey` 注册配置的切换快捷键及其 Shift 版本，触发后走和 tap 相同的 `handleCmdTab` / `handleKeyDown`；
+- 面板打开期间额外注册「修饰键 + Esc / Return / ←→↑↓」，关闭时立即注销，避免在密码框里抢走 `⌘←` 等编辑快捷键；
+- 松开修饰键仍由 `SwitcherController` 的 `CGEventSource.flagsState` 轮询提交。
+
+Secure Input 释放、`applicationWillTerminate`、SIGTERM / SIGINT / SIGHUP 时注销热键并恢复 symbolic hotkey；启动时无条件恢复一次 1 / 2 / 6，以防上次崩溃留下关闭状态（该状态只在 WindowServer 内存里，注销也会清掉）。持有者 PID 来自 `CGSessionCopyCurrentDictionary()` 的 `kCGSSessionSecureInputPID`，只用于日志。
 
 ## 2. 会话状态机：SwitcherController
 
@@ -271,6 +280,7 @@ Sources/NeoHyperSwitch/
     WindowCardView.swift       预览 + 标题、选中样式、应用图标占位
   System/
     HotKeyTap.swift            CGEventTap 线程、快捷键匹配、事件排队
+    SecureInputHotKeys.swift   Secure Input 期间的 Carbon 热键兜底、symbolic hotkey 开关
     WindowEnumerator.swift     WindowQuery；列表 → 过滤 → 次序
     WindowServer.swift         CGWindowList 的类型化包装
     WindowFilter.swift         哪些窗口值得切换

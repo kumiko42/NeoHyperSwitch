@@ -21,6 +21,7 @@
 - 修复同一应用有多个窗口时，快速 `⌘Tab` 切到该应用的另一个窗口、而不是回到上一个应用的问题。两种排序方式下，快速 `⌘Tab` 都回到上一个使用的窗口。
 - 修复前台应用没有可列出的窗口，或当前窗口在另一块屏幕上时，快速 `⌘Tab` 跳过最近使用的窗口的问题。
 - 修复 `Restore Defaults…` 后应用顺序会被内存中的旧记录写回的问题。
+- 合盖睡眠、开盖后切换器失效：真正原因是 Chrome、ChatGPT 等应用失焦后仍占着 Secure Event Input，macOS 在此期间不把按键交给任何事件 tap，`⌘Tab` 回落到系统切换器。新增 `SecureInputHotKeys`：每 0.25 秒检查 `IsSecureEventInputEnabled()`，开启时临时关闭系统 `⌘Tab` / `⌘⇧Tab` / `` ⌘` `` symbolic hotkey，并用 Carbon `RegisterEventHotKey` 注册切换快捷键；面板打开期间额外注册「修饰键 + Esc / Return / 方向键」。松开 `⌘` 仍由标志位轮询提交。Secure Input 释放、退出或收到 SIGTERM / SIGINT / SIGHUP 时恢复系统快捷键，启动时也会先恢复一次，防止上次崩溃留下关闭状态。日志会记录持有 Secure Input 的进程。
 
 ## [2.0.0] - 2026-11-06
 
@@ -135,7 +136,6 @@
 - 单行条通常只显示约 7 个窗口，更多窗口靠滚动而非分页；没有网格视图、页码或可见搜索框。
 - 输入搜索只跳到第一个匹配，不显示过滤列表。
 - 通过 `⌘Tab` 打开时，松开 `⌘` 会立即提交；要安静输入搜索，也可改用菜单栏或 `hyperswitch-ng://show` 打开。
-- Secure Input 开启时事件 tap 收不到按键，macOS 可能回退到原生 `⌘Tab`；应用不关闭系统快捷键，也没有 Carbon 热键兜底。
 - 并非所有窗口都能被 ScreenCaptureKit 共享，只能显示应用图标占位。
 - 受 Accessibility 限制，其他 Space / Stage Manager off-stage 的窗口可能只能激活所属应用，无法精确切到窗口。
 - ad-hoc 重新构建后 TCC 可能要求重新授权辅助功能 / 屏幕录制。
