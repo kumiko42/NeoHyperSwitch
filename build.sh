@@ -10,6 +10,9 @@
 #   SIGN_IDENTITY="…"      sign with this identity from your keychains
 #                          (e.g. an Apple Development certificate) instead
 #                          of the local one made by Scripts/setup-signing.sh
+#   SIGN_KEYCHAIN=…        keychain file that holds SIGN_IDENTITY, if it is
+#                          not in your keychain search list
+#   UNIVERSAL=1            build for Apple silicon and Intel (for downloads)
 #   ADHOC=1                force an ad-hoc signature (permissions reset)
 #   INSTALL_DIR=…          install location (default /Applications)
 set -euo pipefail
@@ -21,16 +24,33 @@ APP_NAME="NeoHyperSwitch"
 APP="dist/${APP_NAME}.app"
 INSTALL_DIR="${INSTALL_DIR:-/Applications}"
 
+BINARIES=()
+build_for() { # extra swift build arguments
+    swift build -c "$CONFIG" "$@"
+    BINARIES+=("$(swift build -c "$CONFIG" "$@" --show-bin-path)/${APP_NAME}")
+}
 echo "==> Building ${APP_NAME} (${CONFIG})"
-swift build -c "$CONFIG"
-BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
+if [[ "${UNIVERSAL:-0}" == "1" ]]; then
+    # One build per architecture, joined below: unlike "swift build --arch A
+    # --arch B" this does not need the full Xcode.
+    for ARCH in arm64 x86_64; do
+        build_for --triple "${ARCH}-apple-macosx14.0" --scratch-path ".build/${ARCH}"
+    done
+else
+    build_for
+fi
 
 echo "==> Assembling ${APP}"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN_DIR/${APP_NAME}" "$APP/Contents/MacOS/${APP_NAME}"
+if [[ ${#BINARIES[@]} -gt 1 ]]; then
+    lipo -create "${BINARIES[@]}" -output "$APP/Contents/MacOS/${APP_NAME}"
+else
+    cp "${BINARIES[0]}" "$APP/Contents/MacOS/${APP_NAME}"
+fi
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp "Resources/${APP_NAME}.icns" "$APP/Contents/Resources/${APP_NAME}.icns"
+cp -R Resources/*.lproj "$APP/Contents/Resources/"
 
 # Permissions (Accessibility, Screen Recording) are bound to the signature's
 # designated requirement. A stable certificate keeps them across rebuilds and
@@ -38,7 +58,7 @@ cp "Resources/${APP_NAME}.icns" "$APP/Contents/Resources/${APP_NAME}.icns"
 BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Resources/Info.plist)"
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
     echo "==> Signing with \"${SIGN_IDENTITY}\""
-    codesign --force --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" --timestamp=none "$APP"
+    codesign --force ${SIGN_KEYCHAIN:+--keychain "$SIGN_KEYCHAIN"} --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" --timestamp=none "$APP"
 elif [[ "${ADHOC:-0}" != "1" ]] && KEYCHAIN="$(Scripts/setup-signing.sh)"; then
     echo "==> Signing with the local \"NeoHyperSwitch Local Signing\" identity"
     codesign --force --keychain "$KEYCHAIN" --sign "NeoHyperSwitch Local Signing" \
