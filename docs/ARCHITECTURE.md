@@ -98,7 +98,7 @@ Secure Input 释放、`applicationWillTerminate`、SIGTERM / SIGINT / SIGHUP 时
 - 面板尚未显示时，`Tab` 和 `⌘` + 反引号键属于“静默循环键”，只移动选择，不揭示面板；方向键、可打印字符、`Backspace` 会先 `revealPanel()`。`Esc` 和 `Return` 属于提交/取消键，不强制揭示。
 - `Tab` 和当前应用键（`` ` ``）前后移动，`Esc` 取消，`Return` / 小键盘 Enter 提交，单独 Shift 后退并支持长按重复，`←` / `→` 移动一个卡片，`↑` / `↓` 按网格行移动（`SwitcherView.verticalNeighbor(of:down:)`，到头时回到另一端同一列，最后一行不满时取最后一个）。
 - 字母和数字进入打字查找。除了打开面板的修饰键，还按着别的修饰键时不算，但仍然吞掉。`KeyboardLayout` 把 keyCode 换成字母，不用事件自带的字符，否则按着 `⌥` 或开着中文输入法时会得到别的字符。
-- `WindowSearch` 决定跳到哪个窗口：应用名开头或首字母 → 应用名里的词 → 标题开头 → 标题里的词 → bundle ID 中开发者之后的部分。中文用系统的 `CFStringTransform` 转成拼音，每个字算一个词。一串字母能匹配时，它的每个前缀也能匹配，否则逐字输入会卡在半路。没有可见输入框，也没有过滤后的列表。
+- `WindowSearch` 决定跳到哪个窗口：应用名开头或首字母 → 应用名里的词 → 标题开头 → 标题里的词 → bundle ID 中开发者之后的部分。中文用系统的 `CFStringTransform` 转成拼音，每个字算一个词。一串字母能匹配时，它的每个前缀也能匹配，否则逐字输入会卡在半路。新字母接不上前面的时，从它重新找起；停顿 1.2 秒也会重新开始。没有可见输入框，也没有过滤后的列表。
 - `heldModifiers` 是打开面板的快捷键的修饰键，松开它就提交；从菜单或 URL 打开时为空，不会自动提交。标志位变化由 tap 的 `flagsChanged` 主路径处理；另有一个 0.02 秒轮询作为安全网（延迟 0.12 秒启动），防止面板打开前或 tap 重启时丢失松键事件。
 - `commit` 不再有激活延迟：先 `close()`（停止轮询、取消 reveal、隐藏面板、结束会话 activity），用 `FocusTracker.recordSwitch` 记下目标，然后立即调用 `WindowActivator.activate(target)`；本应用自己的窗口走 `WindowPresenter.bringToFront`。切换后 1.2 秒再预取一次缩略图。
 

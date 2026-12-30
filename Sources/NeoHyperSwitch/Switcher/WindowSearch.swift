@@ -22,23 +22,27 @@ struct WindowSearch {
         currentIndex = windows.firstIndex { $0.id == currentID }
     }
 
-    /// The window to select after typing `text`, or nil if nothing matches;
-    /// the letters are then forgotten. Repeating a letter that leads nowhere
-    /// by itself moves on to the next match.
+    /// The window to select after typing `text`, or nil if nothing matches.
+    /// Letters that do not continue the search start a new one, so `q` and
+    /// then `k` goes to QQ and on to Kazumi without waiting. Repeating a
+    /// letter moves on to its next match.
     mutating func type(_ text: String, selected: Int, at time: TimeInterval) -> Int? {
         if time - lastKeyTime > Self.pause { typed = "" }
         lastKeyTime = time
-        let longer = typed + Name.letters(in: text)
+        let new = Name.letters(in: text)
+        let longer = typed + new
         guard !longer.isEmpty else { return nil }
 
         if let best = matches(for: longer).first {
             typed = longer
             return best
         }
-        let current = matches(for: typed)
-        guard Set(longer).count == 1, !current.isEmpty else { return nil }
-        let position = current.firstIndex(of: selected) ?? -1
-        return current[(position + 1) % current.count]
+        let matches = matches(for: new)
+        guard !matches.isEmpty else { return nil }
+        let isRepeated = Set(longer).count == 1
+        typed = new
+        guard isRepeated, let position = matches.firstIndex(of: selected) else { return matches[0] }
+        return matches[(position + 1) % matches.count]
     }
 
     mutating func deleteLast(at time: TimeInterval) -> Int? {

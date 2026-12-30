@@ -49,6 +49,7 @@ With many windows open this beats stepping through them. Hold `⌘` and press `T
 - **Any word:** `chrome` works too, and so does the beginning of any word in a window’s title.
 - **Chinese names by pinyin:** `wx` and `weixin` both find 微信.
 - **The same letter again** goes through the windows that match it.
+- **To go to another window,** just type its letters. There is no need to wait: `q` goes to QQ, `k` right after it to Kazumi.
 - A letter that matches nothing beeps and is ignored. After a pause of about a second you start over; `Delete` removes a letter.
 
 There is no text field, only the selection moves. App names count before titles, and the window you are in comes last. It does not matter which input method is active.

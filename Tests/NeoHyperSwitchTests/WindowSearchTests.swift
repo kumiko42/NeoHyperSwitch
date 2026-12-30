@@ -70,10 +70,22 @@ private func find(_ letters: String, in windows: [WindowInfo] = windows, current
         #expect(third == 1)
     }
 
-    @Test func aWrongLetterIsForgotten() {
+    /// Reported: `q` went to QQ, but `k` right after it only beeped.
+    @Test func aLetterThatDoesNotFitStartsANewSearch() {
+        let windows = [window(1, "Claude"), window(2, "QQ"), window(3, "Kazumi"), window(4, "Google Chrome")]
+        var search = WindowSearch(windows: windows, currentID: 1)
+        #expect(search.type("q", selected: 0, at: 0) == 1)
+        #expect(search.type("k", selected: 1, at: 0.2) == 2)
+        #expect(search.type("g", selected: 2, at: 0.4) == 3)
+        #expect(search.type("c", selected: 3, at: 0.6) == 3)
+        #expect(search.type("q", selected: 3, at: 0.8) == 1)
+        #expect(search.type("q", selected: 1, at: 1.0) == 1)
+    }
+
+    @Test func aLetterThatMatchesNothingIsForgotten() {
         var search = WindowSearch(windows: windows, currentID: nil)
         _ = search.type("w", selected: 0, at: 0)
-        #expect(search.type("q", selected: 2, at: 0.2) == nil)
+        #expect(search.type("v", selected: 2, at: 0.2) == nil)
         #expect(search.type("y", selected: 2, at: 0.4) == 4)
     }
 
