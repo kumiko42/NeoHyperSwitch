@@ -205,6 +205,8 @@ AX 报告带有发生时间：解析窗口需要一次跨进程往返，用户�
 
 `SkyLight` 的所有符号都在运行时用 `dlsym` 解析：`setFrontProcess`、`postEventRecord`、`getProcessForPID` 任一缺失，`isAvailable` 为 false，激活自动走公开路径。`--self-test` 会报告 `SkyLight fast activation available`。私有 API 随 macOS 版本变化是已知风险，但不会导致应用无法切换。
 
+`SkyLight.windowFlags(of:)` 一次查询所有候选窗口的系统标记：bit 60 是最小化，bit 9 是点击穿透（`ignoresMouseEvents`）。`CGWindowList` 不提供这两项，AX 能查到最小化但不能放在打开路径上。约 15 个屏幕上的窗口耗时约 0.1 ms。查不到时 `WindowFilter` 不区分最小化和其他离屏窗口，任一选项打开就都列出。最小化窗口永远排在最后；点击穿透的窗口算作浮动窗口，不会成为“当前窗口”。
+
 本应用自己的窗口（Preferences / Setup）不交给 `WindowActivator`：`WindowPresenter.bringToFront` 先插入 `.moveToActiveSpace` 并移除 `.canJoinAllSpaces`，必要时居中或取消最小化，然后 `NSApp.unhide`、`NSApp.activate(ignoringOtherApps:)`、`makeKeyAndOrderFront` 和 `orderFrontRegardless`，下一轮 run loop 再补一次 key。`applicationShouldHandleReopen` 在应用已运行时通过这条路径显示 Preferences，是菜单栏和 Dock 图标都隐藏时的入口。
 
 ## 7. 进程优先级
@@ -283,17 +285,19 @@ Sources/NeoHyperSwitch/
     SecureInputHotKeys.swift   Secure Input 期间的 Carbon 热键兜底、symbolic hotkey 开关
     WindowEnumerator.swift     WindowQuery；列表 → 过滤 → 次序
     WindowServer.swift         CGWindowList 的类型化包装
-    WindowFilter.swift         哪些窗口值得切换
+    WindowFilter.swift         哪些窗口值得切换；最小化和透明覆盖窗口的识别
     RunningApplications.swift  按 PID 缓存 NSRunningApplication
     FocusedWindowObserver.swift  AX 监听前台应用的焦点窗口
     AXWindow.swift             AX 属性读取、AX 窗口 → CGWindowID
     WindowActivator.swift      AX 匹配、取消最小化、SkyLight / 公开回退
-    SkyLight.swift             dlsym 私有窗口前置 API
+    SkyLight.swift             dlsym 私有 API：窗口前置、窗口标记（WindowFlags）
     ProcessPriority.swift      进程级 / 会话级 activity
     ThumbnailService.swift     ScreenCaptureKit 抓图、缓存、超时
     AppIconCache.swift         应用图标缓存与预取
     Permissions.swift          权限预检、请求、打开系统设置
     Diagnostics.swift          OSLog、滚动文件日志、崩溃日志
+  Localization/
+    Localization.swift         AppLanguage、tr()：按界面语言查 Resources/*.lproj
   Models/
     WindowInfo.swift           一个可切换的窗口
     KeyEventData.swift         跨线程传递的按键
@@ -313,7 +317,11 @@ Sources/NeoHyperSwitch/
 Scripts/
   make-icon.swift               生成 Resources/NeoHyperSwitch.icns
   setup-signing.sh              创建 / 解锁本地签名身份
-Tests/NeoHyperSwitchTests/      窗口次序的单元测试（Swift Testing）
+  import-release-certificate.sh 自动构建时导入发布证书
+  release-notes.sh              从更新日志生成发布说明
+Tests/NeoHyperSwitchTests/      窗口次序、预览布局、界面翻译的单元测试（Swift Testing）
+Resources/*.lproj               简体中文和日文界面文字，英文原文作为键
+.github/workflows/build.yml     自动测试、打包、发布
 Resources/Info.plist            bundle ID、LSUIElement、NSAppSleepDisabled、URL scheme
 build.sh                        构建、签名、可选安装到 /Applications
 Makefile                        build / run / install / icon / debug / test / self-test / switch-test / clean

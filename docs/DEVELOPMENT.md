@@ -34,7 +34,7 @@ make install
 ```bash
 make build   # 等同于 ./build.sh
 make debug   # 只执行 swift build（debug），不组装 .app
-make test    # 运行单元测试（窗口次序逻辑），不需要系统权限
+make test    # 运行单元测试（窗口次序、预览布局、界面翻译），不需要系统权限
 make self-test    # 构建并运行 --self-test，输出 ~/Library/Logs/NeoHyperSwitch/self-test.log
 make switch-test  # 构建并在最近两个窗口间真实切换几次，检查结果（约 6 秒，期间不要操作键盘）
 make icon    # 重新生成 Resources/NeoHyperSwitch.icns
@@ -56,6 +56,28 @@ macOS 的辅助功能 / 屏幕录制权限（TCC）绑定到应用签名中的 *
 - 安装后需要授权一次；之后覆盖安装、重新构建都不会再要求授权。
 - 删除 `~/Library/Application Support/NeoHyperSwitch/Signing/` 会生成新证书，权限需要再授权一次。
 - `SIGN_IDENTITY="Apple Development: …" ./build.sh` 可改用真实证书；`ADHOC=1 ./build.sh` 强制退回 ad-hoc 签名（用于排查，不保留权限）。
+
+## 自动构建和发布
+
+`.github/workflows/build.yml` 在每次推送到 `main`、每个 Pull Request 和手动触发时运行测试，再构建同时支持 Apple 芯片和 Intel 的应用，安装包放在该次运行页面的 Artifacts 里。
+
+发布新版本：
+
+1. 改 `Resources/Info.plist` 里的 `CFBundleShortVersionString` 和 `CFBundleVersion`。
+2. 把 `docs/CHANGELOG.md` 的 `[Unreleased]` 改成 `## [版本号] - 日期`，这一节会成为发布说明。
+3. 合并到 `main` 后推送标签，例如 `git tag v2.1.0 && git push origin v2.1.0`。标签和 `Info.plist` 的版本不一致，或更新日志里没有这个版本，构建会直接失败。
+
+下载版用单独的自签名证书 **NeoHyperSwitch Release Signing** 签名，和本机构建用的证书不同。证书以加密的仓库 Secret 保存（`RELEASE_CERT_P12` 和 `RELEASE_CERT_PASSWORD`），只在构建步骤里可见，Pull Request 拿不到，改用 ad-hoc 签名。这张证书不能换：换了以后，所有用户更新时都要重新授权。
+
+本机构建和下载版的签名不同，在同一台 Mac 上互相替换时需要重新授权一次。
+
+本地生成同样的安装包：`UNIVERSAL=1 ./build.sh`。
+
+## 界面文字
+
+代码里用 `tr("English text")`，英文原文就是键，译文在 `Resources/zh-Hans.lproj` 和 `Resources/ja.lproj` 的 `Localizable.strings`。`make test` 会检查有没有漏译、多余的译文和对不上的占位符。
+
+## 公证
 
 对外分发到其他 Mac 仍应使用 Developer ID 证书并做公证（notarization）；本项目当前没有做这一步。
 

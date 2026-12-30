@@ -1,10 +1,12 @@
 # 故障排查与已知限制
 
+界面名称以简体中文为准。常见问题先看[使用说明](GUIDE.md#常见问题)。
+
 ## 故障排查
 
 **`⌘Tab` 完全没反应**
 
-1. 确认辅助功能权限已开启，并在 Setup 窗口或 Permissions 页点 **Recheck**。
+1. 确认辅助功能权限已开启，并在权限引导窗口点 **重新检查**。
 2. 退出并重新启动 NeoHyperSwitch。事件 tap 在启动时创建；系统唤醒或切换用户会话后会自动重启。
 3. 检查是否有其他切换器（旧版 HyperSwitch、HyperSwitch NG、AltTab 等）占用了快捷键；两个切换器同时运行会互相抢事件。
 4. 有应用占用 Secure Input（密码框、部分终端，或 Chrome 失焦后没释放）时，应用会自动改用备用快捷键，`⌘Tab` 应当照常可用；这时输入文字搜索不可用。日志里会写明是哪个应用占用。
@@ -22,9 +24,9 @@ log stream --predicate 'subsystem == "io.github.kumiko42.neohyperswitch"' --info
 
 **快速点 `⌘Tab` 时面板不出现**
 
-- 这是设计行为：松开 `⌘` 发生在 `Show switcher after` 之前时，直接提交选中窗口，不绘制面板。想每次都看到面板，把 General 页的该值调小（0 会立即显示）。
+- 这是设计行为：松开 `⌘` 早于“按住多久后显示”时，直接提交选中窗口，不绘制面板。想每次都看到面板，把“通用”页的这个值调小（0 会立即显示）。
 
-**已经授权，应用仍显示 Not Granted**
+**已经授权，应用仍显示“未允许”**
 
 - 检查是否换了签名身份（例如使用了 `ADHOC=1`，或删除了 `~/Library/Application Support/NeoHyperSwitch/Signing/`）。身份变化后需要重新授权一次。
 - 如果应用在列表里但开关无效，先移除再重新添加，或重置对应权限：
@@ -39,9 +41,9 @@ tccutil reset ScreenCapture io.github.kumiko42.neohyperswitch
 **某个窗口找不到**
 
 - 该窗口可能不是可切换的层级、透明度为 0、尺寸过小，或属于被排除的系统应用。
-- 检查 Preferences → Windows 中的排除列表，以及是否关闭了“Include all windows that Mission Control shows”。
-- 默认只显示当前屏幕、当前 Space 的可见窗口；最小化窗口需要开启 “Include windows from other Spaces and minimized windows”，多屏窗口需要开启 “Include windows from other displays”。
-- 后台代理的窗口只有在开启“Include all windows…”且窗口可见、至少 160×100 时才会列出。
+- 检查设置 → 窗口里的排除列表，以及是否关闭了“显示调度中心里的所有窗口”。
+- 默认只显示当前屏幕、当前 Space 的可见窗口；最小化的窗口、其他桌面的窗口、其他显示器上的窗口，在设置 → 窗口里各有一个开关。
+- 后台代理的窗口只有在开启“显示调度中心里的所有窗口”且窗口可见、至少 160×100 时才会列出。
 
 **日志位置**
 
@@ -56,7 +58,9 @@ tccutil reset ScreenCapture io.github.kumiko42.neohyperswitch
 
 ## 已知限制
 
-- 默认只显示当前屏幕、当前 Space 的可见窗口；最小化、其他 Space、其他屏幕的窗口需在 Windows 页开启对应选项。
+- 默认只显示当前屏幕、当前 Space 的可见窗口；最小化、其他 Space、其他屏幕的窗口需在设置 → 窗口里开启对应选项。
+- 打开“显示其他桌面和已隐藏应用的窗口”后，部分应用的隐藏辅助窗口也可能被列出来。
+- “隐藏透明的覆盖窗口”靠系统标记识别会让点击穿过的窗口；透明但仍接收点击的窗口识别不出来，可以改用排除列表。
 - 窗口多到屏幕放不下时按整行滚动，没有页码或可见搜索框；输入搜索只跳到第一个匹配，不显示过滤列表。
 - 用于快速切换的 pending 阶段依赖松开 `⌘` 的事件；如果系统在极短时间内丢弃了该事件，`0.02s` 轮询会兜底提交，但极端情况下仍可能多显示一次面板。
 - Secure Input 开启时事件 tap 收不到按键，应用会临时关闭系统 `⌘Tab` 并改用 Carbon 热键；这期间能切换、用方向键、`Return` 和 `Esc`，但不能输入文字搜索。
@@ -68,7 +72,7 @@ tccutil reset ScreenCapture io.github.kumiko42.neohyperswitch
 - 全局窗口快捷键的修饰键可选，但键固定为 Tab；当前应用快捷键固定为 `§` / 反引号键，没有任意键录制。
 - 旧版 App Switcher 页的图标模式、默认窗口、自动激活等旧架构行为未实现；这些控件已移除，不再以禁用状态展示。
 - “Show full size previews on hover”、背景颜色和模糊背景未实现。
-- 切换器一次只在一个屏幕上显示（鼠标/主屏，可在 General 选择），不会同时在多屏铺开。
-- 面板设置了 `sharingType = .none`，默认不会出现在系统截图/屏幕共享画面中；`--ui-test` 通过视图渲染生成面板截图。
-- 单元测试只覆盖窗口次序逻辑；界面、激活和缩略图仍以 `make self-test`、`make switch-test`、手动运行和日志为主。
+- 切换器一次只在一个屏幕上显示（鼠标/主屏，可在设置 → 通用里选择），不会同时在多屏铺开。
+- 面板设置了 `sharingType = .none`，但较新的 macOS 不保证遵守，截图和屏幕共享里仍可能看到它；`--ui-test` 通过视图渲染生成面板截图。
+- 单元测试只覆盖窗口次序、预览布局和界面翻译；界面、激活和缩略图仍以 `make self-test`、`make switch-test`、手动运行和日志为主。
 - 窗口的使用顺序只在运行期间记录；启动时按屏幕上的前后层叠顺序估计。不支持 Accessibility 焦点通知的应用，应用内连续切换多个窗口时可能只记住最后一个。

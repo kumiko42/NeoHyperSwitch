@@ -1,109 +1,164 @@
-# 使用说明
+<p align="right"><b>简体中文</b> · <a href="GUIDE.en.md">English</a> · <a href="GUIDE.ja.md">日本語</a></p>
 
-界面是英文的，下面直接用界面上的名称。
+# NeoHyperSwitch 使用说明
 
-- [权限](#权限)
-- [使用](#使用)
+- [第一次打开](#第一次打开)
+- [切换窗口](#切换窗口)
+- [按键和鼠标](#按键和鼠标)
 - [设置](#设置)
-- [URL 命令](#url-命令)
-- [从 HyperSwitch NG 1.x 升级](#从-hyperswitch-ng-1x-升级)
+- [菜单栏](#菜单栏)
+- [常见需求](#常见需求)
+- [常见问题](#常见问题)
+- [用链接控制](#用链接控制)
+- [隐私](#隐私)
+- [卸载](#卸载)
 
-## 权限
+## 第一次打开
 
-首次运行时要手动授权，应用会自动打开引导窗口。
+第一次打开会出现“权限引导”窗口。点每一项右边的 **打开系统设置…**，把 NeoHyperSwitch 的开关打开：
 
-| 权限 | 是否必需 | 用途 |
+| 权限 | 要不要开 | 用来做什么 |
 | --- | --- | --- |
-| 辅助功能（Accessibility） | 必需 | 拦截 `⌘Tab`、激活并提升选中的窗口 |
-| 屏幕录制（Screen Recording） | 必需（缩略图） | 通过 ScreenCaptureKit 抓取窗口预览；拒绝后仍可切换，但只显示应用图标占位 |
-| 输入监控（Input Monitoring） | 可选 | 部分系统上作为事件 tap 的补充授权 |
+| 辅助功能 | 必须 | 接管 `⌘Tab`，把选中的窗口放到最前 |
+| 屏幕录制 | 建议 | 生成窗口预览。不开也能切换，只是显示应用图标 |
+| 输入监控 | 一般不用 | 只在部分旧系统上有帮助 |
 
-授权步骤：
+打开开关时，macOS 可能会要求触控 ID 或密码。开完回到引导窗口点 **重新检查**；如果 `⌘Tab` 还没反应，点 **重新打开 NeoHyperSwitch**。
 
-1. 启动 `dist/NeoHyperSwitch.app`。未完成引导或缺少权限时，应用会自动打开 Setup；也可以从菜单栏 **Permissions → Setup…**，或打开 `neohyperswitch://setup`。
-2. 在 Setup 窗口点击 **Accessibility** 对应的 **Open Settings…**，在“系统设置 → 隐私与安全性 → 辅助功能”中打开 NeoHyperSwitch。macOS 可能要求 Touch ID 或登录密码确认，这是系统权限修改的正常步骤。
-3. 点击 **Screen Recording** 对应的 **Open Settings…**，在“系统设置 → 隐私与安全性 → 屏幕录制”中打开 NeoHyperSwitch。系统可能要求退出并重新打开应用。
-4. Input Monitoring 通常不必开启；只有在确认事件 tap 无法工作时，再到“隐私与安全性 → 输入监控”中授权。
-5. 回到 Setup 窗口点击 **Recheck**。如果状态仍不正确，点击 **Relaunch NeoHyperSwitch**，或手动退出后重新打开。
+以后更新不需要重新授权。
 
-如果应用已经出现在列表中但开关是打开的，仍然没有权限，通常是签名身份变化后 TCC 记录对不上。先把应用从列表中移除（`−`），再重新添加。
+## 切换窗口
 
-更新后不用重新授权，原因见[开发说明](DEVELOPMENT.md#签名与权限)。
+**回到刚才的窗口**：轻点一下 `⌘Tab`。面板不会出现，直接切过去。再点一下又切回来。
 
-## 使用
+**从所有窗口里挑**：按住 `⌘` 不放，按 `Tab`。面板出现后继续按 `Tab` 往后选，松开 `⌘` 就切过去。
 
-- 快速点一下 `⌘Tab`：直接切到上一个窗口，面板不会闪一下。这是通过 pending 阶段实现的：窗口列表和布局已经准备好，但按住 `⌘` 的时间没到 `Show switcher after`（默认 120ms）就不绘制。
-- 按住 `⌘` 超过显示延迟：切换条出现，之后反复按 `Tab` 在窗口间移动；松开 `⌘` 激活当前选中的窗口。
-- 延迟期间继续按 `Tab` 或 `⌘` + 反引号键会静默继续循环；按 `←` / `→`、输入字符、`Backspace` 会立即显示面板；`Esc` 取消，`Return` 提交。
-- `Shift+⌘Tab` 从反方向打开，默认选中最后一个窗口。面板打开后，单独按一下 `Shift` 后退一个窗口；按住 `Shift` 会自动重复后退。
-- `←` / `→` 逐个移动，`↑` / `↓` 按行移动，`Tab` 前后移动，`Return` 确认，`Esc` 取消。
-- 输入文字会静默跳到第一个匹配窗口，`Backspace` 删除搜索缓冲区字符；没有可见搜索框或过滤列表。
-- 鼠标悬停会改变选中项（面板可见后），滚轮切换选择，点击卡片立即切换；点击条外区域取消。条外背景不压暗，面板仍是全屏透明点击层。
-- 面板位于鼠标所在屏幕，横条水平居中并略高于屏幕中心（约 49–50%）。切换器打开期间，其他 `⌘` 组合键会被吞掉，不会发送到后台应用。
-- Preferences / Setup 会在当前 Space 打开并置于最前。应用已经在运行时再次打开它（Finder、Spotlight、Launchpad、`open -a NeoHyperSwitch`）会显示 Preferences；菜单栏图标和 Dock 图标都隐藏时，这就是回到设置的入口。
+**只看当前应用的窗口**：按住 `⌘`，按 `` ` ``（`Tab` 上方的键）。用法和 `⌘Tab` 一样。
 
-菜单栏菜单还提供：Show Switcher、Preferences…、Window Filters…、Permissions 子菜单（Accessibility / Screen Recording / Input Monitoring 状态、Setup…、Recheck）、Launch at Login、Reset Window Order、About NeoHyperSwitch、Quit NeoHyperSwitch。
+**反悔了**：松开 `⌘` 之前按 `Esc`，或者点一下面板外面。
+
+窗口按最近使用的先后排列，每个窗口单独算。比如开了两个浏览器窗口，从其中一个切到备忘录，再轻点 `⌘Tab`，回到的是刚才那个浏览器窗口，不会跑到另一个。
+
+## 按键和鼠标
+
+面板打开以后：
+
+| 操作 | 作用 |
+| --- | --- |
+| `Tab` 或 `` ` `` | 下一个窗口 |
+| `Shift` | 上一个窗口；按住不放会连续往回选 |
+| `←` `→` | 前一个、后一个 |
+| `↑` `↓` | 上一行、下一行 |
+| 直接打字 | 跳到第一个标题或应用名匹配的窗口，`Delete` 删掉一个字 |
+| `Return` 或松开 `⌘` | 切换到选中的窗口 |
+| `Esc` | 取消 |
+| 鼠标移到预览上 | 选中它 |
+| 点击预览 | 立即切换 |
+| 滚轮 | 前后移动 |
+| 点击面板外面 | 取消 |
+
+`Shift+⌘Tab` 从最后一个窗口开始往回选。面板打开时，其他 `⌘` 组合键不会传给后面的应用，不用担心误按 `⌘W`、`⌘Q`。
 
 ## 设置
 
-菜单栏 **Preferences…** 打开工具栏式设置窗口（`NSTabViewController`，`.toolbar`）。窗口会随当前页面调整大小，没有空白区域，也没有 Done 按钮。页面切换或窗口重新获得焦点时会重新读取当前值。
+从菜单栏图标选 **设置…**。如果图标被隐藏了，再打开一次 NeoHyperSwitch 就会出现。改动立即生效，不用保存。
 
-| 页面 | 设置 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| General | Launch NeoHyperSwitch at login | 关闭 | 通过 `SMAppService` 注册登录项；从构建目录运行可能注册失败，建议安装到 `/Applications` |
-| General | All windows: [修饰键] + Tab | 开启，⌘ Command | 控制全局窗口切换快捷键；关闭复选框可完全交还系统 |
-| General | Current app’s windows: [修饰键] + 反引号键 | 开启，⌘ Command | `⌘` + 反引号键只显示当前应用窗口；键固定为 Tab 上方那个键，修饰键可选 |
-| General | Show switcher after | 120 ms | 0–1000 ms；低于这个时间的快速 `⌘Tab` 直接切窗口，不显示面板 |
-| General | Show on | Active Screen | Active Screen / Main Screen |
-| General | Press Shift to cycle backwards | 开启 | 开启后单独按/按住 Shift 后退；关闭后 Shift 不参与反向切换 |
-| General | Show icon in menu bar | 开启 | 隐藏后可用重新打开应用的方式回到 Preferences |
-| General | Show icon in Dock | 关闭 | 可选显示 Dock 图标 |
-| Windows | List windows by | Most recent window | Most recent window：每个窗口单独按最近使用排序；App (grouped)：同一应用的窗口排在一起。快速 `⌘Tab` 都回到上一个使用的窗口 |
-| Windows | Include windows from other Spaces and minimized windows | 关闭 | 对应旧版“离屏窗口”；默认只列当前 Space 的可见窗口 |
-| Windows | Include windows from other displays | 关闭 | 多显示器时只列当前屏幕窗口 |
-| Windows | Include all windows that Mission Control shows | 开启 | 额外列出浮层/模态对话框、后台代理窗口和本应用自己的设置/引导窗口 |
-| Windows | Excluded apps | 空 | 用 `+` 选择应用，或直接编辑 bundle ID；窗口不会进入切换器 |
-| Appearance | Thumbnail size | 176 pt | 120–240 pt，实时影响预览宽度 |
-| Appearance | Quality | Medium | Low (faster) / Medium / High (sharpest)，对应最大 320 / 480 / 720 像素宽 |
-| Appearance | Theme | System Default | System Default / Dark / Light |
-| Appearance | Hide animation | None | None / Fade |
-| Appearance | App icon on previews | Medium | 缩略图中央的应用图标：None（不显示）/ Small / Medium / Large |
-| Appearance | Show large app icons while previews load | 关闭 | 放大无缩略图时的应用图标占位 |
-| Permissions | Accessibility / Screen Recording / Input Monitoring | — | 显示状态，提供 **Open Settings…** 和 **Recheck** |
-| About | 版本、GitHub、Report an Issue、Restore Defaults… | — | 显示版本 2.0.0 (build 200)；不包含 Sparkle 自动更新和匿名统计 |
+### 通用
 
-菜单栏 **Window Filters…** 和 `neohyperswitch://filters` 会直接打开 Preferences 的 Windows 页。
+| 设置 | 默认 | 说明 |
+| --- | --- | --- |
+| 语言 | 跟随系统 | 简体中文、English、日本語 |
+| 登录时自动启动 | 关 | 开机后自动运行 |
+| 所有窗口 | 开，`⌘` + Tab | 可以改成 `⌃` 或 `⌥`；关掉就把 `⌘Tab` 还给系统 |
+| 当前应用的窗口 | 开，`⌘` + `` ` `` | 同样可以改成 `⌃` 或 `⌥` |
+| 按住多久后显示 | 120 毫秒 | 比这更快松手就直接切换，不显示面板。设为 0 则每次都显示 |
+| 显示在 | 当前屏幕 | 多显示器时，面板出现在鼠标所在的屏幕，或固定在主屏幕 |
+| 按 Shift 往回选 | 开 | |
+| 在菜单栏显示图标 | 开 | |
+| 在程序坞显示图标 | 关 | |
 
-设置保存在 `UserDefaults`（bundle ID `io.github.kumiko42.neohyperswitch`）。如需恢复默认值，可在 About 页点 **Restore Defaults…**（会重置快捷键、窗口次序与过滤、外观；macOS 权限和登录项保持不变），或退出应用后执行：
+### 窗口
+
+| 设置 | 默认 | 说明 |
+| --- | --- | --- |
+| 排列方式 | 按窗口 | **按窗口**：每个窗口单独排，最近用过的在前。**按应用分组**：同一个应用的窗口挨在一起 |
+| 显示已最小化的窗口 | 关 | 打开后排在最后，选中就恢复。轻点 `⌘Tab` 不会把它们弹回来 |
+| 显示其他桌面和已隐藏应用的窗口 | 关 | |
+| 显示其他显示器上的窗口 | 关 | 默认只列出面板所在屏幕上的窗口 |
+| 显示调度中心里的所有窗口 | 开 | 包括后台程序的窗口、有标题的对话框和浮动面板 |
+| 隐藏透明的覆盖窗口 | 关 | 有些后台工具会盖一层看不见的全屏窗口，在面板里显示成空白的一格。打开后不再列出 |
+| 排除的应用 | 空 | 点 **+** 选择应用，它的窗口就不再出现 |
+
+### 外观
+
+| 设置 | 默认 | 说明 |
+| --- | --- | --- |
+| 预览大小 | 176 pt | 120 到 240 |
+| 清晰度 | 中 | 越高越清楚，生成也越慢 |
+| 预览上的应用图标 | 中 | 无、小、中、大 |
+| 预览加载时显示大图标 | 关 | |
+| 主题 | 跟随系统 | 深色、浅色 |
+| 消失动画 | 无 | 可以改成淡出 |
+
+### 权限和关于
+
+**权限** 显示三项权限的状态，可以直接跳到系统设置。**关于** 里有版本号、反馈入口和 **恢复默认设置…**。恢复默认不影响系统权限和登录时启动。
+
+## 菜单栏
+
+点菜单栏图标可以打开切换面板、设置和权限引导，开关“登录时启动”，或退出。
+
+**重置窗口次序** 会清空使用记录，按窗口现在的前后位置重新开始排。
+
+菜单栏图标带感叹号，说明缺少权限。
+
+## 常见需求
+
+- **不想让某个应用出现**：设置 → 窗口 → 排除的应用，点 **+**。
+- **面板里总有一格是空白的**：设置 → 窗口，勾选 **隐藏透明的覆盖窗口**。
+- **找不到最小化的窗口**：设置 → 窗口，勾选 **显示已最小化的窗口**。
+- **窗口太多，想按应用看**：设置 → 窗口 → 排列方式，选 **按应用分组**。
+- **每次都想看到面板**：设置 → 通用，把 **按住多久后显示** 设为 0。
+- **不想要菜单栏图标**：设置 → 通用，取消 **在菜单栏显示图标**。以后再打开一次应用就能回到设置。
+
+## 常见问题
+
+**`⌘Tab` 没反应。** 先看设置 → 权限里的辅助功能是不是“已允许”，再确认没有同时运行 AltTab、旧版 HyperSwitch 这类软件。都没问题就退出后重新打开。
+
+**系统设置里开关是开的，这里却显示“未允许”。** 在系统设置的列表里选中 NeoHyperSwitch，点 **−** 移除，再重新添加。
+
+**只有图标，没有预览。** 打开屏幕录制权限，然后重新打开应用。受版权保护的视频窗口本来就截不到画面。
+
+**在密码框里 `⌘Tab` 还能用吗？** 能。但这时系统不允许读取按键，不能打字查找。
+
+更多排查办法和已知限制见[故障排查](TROUBLESHOOTING.md)。
+
+## 用链接控制
+
+可以在终端、快捷指令或其他自动化工具里打开这些链接：
+
+```bash
+open "neohyperswitch://show"        # 打开面板，按 Return 或点击来切换
+open "neohyperswitch://hide"        # 关闭面板
+open "neohyperswitch://preferences" # 打开设置
+open "neohyperswitch://filters"     # 打开设置的“窗口”页
+open "neohyperswitch://setup"       # 打开权限引导
+```
+
+## 隐私
+
+NeoHyperSwitch 不联网，不收集任何信息。窗口预览只留在内存里，退出就没了。日志在 `~/Library/Logs/NeoHyperSwitch/`，不记录窗口标题和按键内容。
+
+## 卸载
+
+1. 从菜单栏退出 NeoHyperSwitch，把它从“应用程序”文件夹拖到废纸篓。
+2. 在系统设置 → 隐私与安全性里，从“辅助功能”和“屏幕录制”中移除它。
+3. 想连设置和日志一起删掉，在终端里运行：
 
 ```bash
 defaults delete io.github.kumiko42.neohyperswitch
 ```
 
-旧版还有若干依赖旧架构或 Sparkle 的项（后台自动更新、匿名统计、完整 App Switcher 模式等）；本版本没有伪装实现，不支持的控件不再出现在界面里。
-
-## URL 命令
-
-应用注册了 `neohyperswitch` scheme；旧版 `hyperswitch-ng` 仍然接受，便于升级后的脚本继续使用：
-
 ```bash
-open "neohyperswitch://show"        # 打开切换器（松开 ⌘ 不会提交）
-open "neohyperswitch://hide"        # 关闭切换器
-open "neohyperswitch://snapshot"    # 将当前面板截图写到日志目录
-open "neohyperswitch://preferences" # 打开设置
-open "neohyperswitch://filters"     # 打开窗口筛选
-open "neohyperswitch://setup"       # 打开权限引导
+rm -r ~/Library/Logs/NeoHyperSwitch
 ```
-
-URL 由 `AppDelegate` 的 URL 处理入口响应，两个 scheme 都在 `Resources/Info.plist` 中声明。
-
-## 从 HyperSwitch NG 1.x 升级
-
-2.0.0 改了应用名、target、bundle ID 和签名身份，旧版 1.x 的授权不能直接沿用：
-
-1. 退出旧版 HyperSwitch NG；确认菜单栏里没有两个切换器同时运行。
-2. 删除旧的 `HyperSwitch.app`（或至少移出“应用程序”目录），再安装 `dist/NeoHyperSwitch.app` / `/Applications/NeoHyperSwitch.app`。
-3. 按上一节重新授予一次辅助功能和屏幕录制权限；这是因为 bundle ID 和签名都变了，属于预期行为。
-4. 旧版 `com.hyperswitch.ng` 域的偏好会在首次启动时导入一次（快捷键、主题、缩略图、窗口过滤、排除列表、应用顺序等），旧域本身不会被删除。
-5. 旧 URL scheme `hyperswitch-ng://` 仍然接受；新 scheme 是 `neohyperswitch://`。日志目录改为 `~/Library/Logs/NeoHyperSwitch/`。
-6. GitHub 仓库现在是 `kumiko42/spk-mac-neohyperswitch`，旧地址会自动跳转。
