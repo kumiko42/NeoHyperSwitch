@@ -13,8 +13,10 @@ struct WindowQuery {
         let settings = AppSettings.shared
         return WindowQuery(
             scope: WindowFilter.Scope(
+                includeMinimized: settings.includeMinimizedWindows,
                 includeOffscreen: settings.includeOffscreenWindows,
                 includeAllWindows: settings.includeAllWindows,
+                hideOverlays: settings.hideOverlayWindows,
                 excludedBundleIDs: settings.excludedBundleIDs
             ),
             ordering: WindowOrdering.Options(
@@ -36,10 +38,12 @@ struct WindowQuery {
 enum WindowEnumerator {
     static func snapshot(_ query: WindowQuery, focusTracker: FocusTracker) -> WindowSnapshot {
         let start = ProcessInfo.processInfo.systemUptime
-        let serverWindows = WindowServer.windows(onScreenOnly: !query.scope.includeOffscreen)
+        let serverWindows = WindowServer.windows(
+            onScreenOnly: !query.scope.includeMinimized && !query.scope.includeOffscreen
+        )
         let listed = ProcessInfo.processInfo.systemUptime
 
-        var filter = WindowFilter(scope: query.scope)
+        var filter = WindowFilter(scope: query.scope, for: serverWindows)
         let windows = serverWindows.enumerated().compactMap { index, window in
             filter.windowInfo(for: window, zIndex: index)
         }

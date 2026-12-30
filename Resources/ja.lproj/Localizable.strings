@@ -1,0 +1,136 @@
+/* The key is the English text in the source, see Localization.swift. */
+
+/* Settings window */
+"General" = "一般";
+"Windows" = "ウインドウ";
+"Appearance" = "外観";
+"Permissions" = "権限";
+"About" = "情報";
+
+/* General */
+"Language:" = "言語：";
+"System Default" = "システムに合わせる";
+"Launch NeoHyperSwitch at login" = "ログイン時に NeoHyperSwitch を起動";
+"Shortcuts" = "ショートカット";
+"All windows:" = "すべてのウインドウ：";
+"Current app’s windows:" = "使用中のアプリのウインドウ：";
+"+ ` (key above Tab)" = "+ `（Tab の上のキー）";
+"Show switcher after:" = "表示までの時間：";
+"ms" = "ミリ秒";
+"Show on:" = "表示する画面：";
+"Active Screen" = "使用中の画面";
+"Main Screen" = "メイン画面";
+"A quick ⌘Tab tap switches to the previous window immediately without drawing the switcher. Hold ⌘ longer than this to see all windows." = "⌘Tab を軽く押すと、パネルを出さずに直前のウインドウへ戻ります。⌘ をこの時間より長く押し続けると、すべてのウインドウが表示されます。";
+"Press Shift to cycle backwards" = "Shift で逆方向に選択";
+"App visibility" = "アイコンの表示";
+"Show icon in menu bar" = "メニューバーにアイコンを表示";
+"Show icon in Dock" = "Dock にアイコンを表示";
+"When the menu-bar icon is hidden, open NeoHyperSwitch again (Finder, Spotlight or Launchpad) to show this window." = "メニューバーのアイコンを隠したときは、NeoHyperSwitch をもう一度開くと（Finder、Spotlight、Launchpad）このウインドウが表示されます。";
+
+/* Windows */
+"Window order" = "ウインドウの並び順";
+"List windows by:" = "並べ方：";
+"Most recent window" = "ウインドウごとに、最近使った順";
+"App (grouped)" = "アプリごとにまとめる";
+"“Most recent window” treats every window on its own. “App (grouped)” keeps each app’s windows next to each other. Either way, a quick ⌘Tab returns to the window you used last." = "「ウインドウごと」は 1 つずつ個別に並べ、「アプリごと」は同じアプリのウインドウを隣り合わせにします。どちらでも、⌘Tab を軽く押すと直前に使っていたウインドウへ戻ります。";
+"Window filters" = "表示するウインドウ";
+"Include minimized windows" = "しまったウインドウも表示";
+"Include windows from other Spaces and hidden apps" = "ほかの操作スペースと隠したアプリのウインドウも表示";
+"Include windows from other displays" = "ほかのディスプレイのウインドウも表示";
+"Include all windows that Mission Control shows" = "Mission Control に出るウインドウをすべて表示";
+"Also lists windows of menu-bar and background apps, titled dialogs and floating panels, and NeoHyperSwitch’s own windows." = "バックグラウンドアプリのウインドウ、タイトル付きのダイアログやフローティングパネル、NeoHyperSwitch 自身のウインドウも含めます。";
+"Hide transparent overlay windows" = "透明なオーバーレイウインドウを隠す";
+"Some background tools cover the screen with an invisible window that clicks pass through." = "バックグラウンドのツールには、クリックを素通しする見えないウインドウで画面全体を覆うものがあります。";
+"Excluded apps" = "除外するアプリ";
+"No excluded apps" = "除外しているアプリはありません";
+"Application" = "アプリ";
+"Bundle identifier (editable)" = "バンドル ID（編集可）";
+"Add an app with +, or edit a bundle identifier directly. Windows of these apps stay out of the switcher." = "＋ でアプリを追加するか、バンドル ID を直接編集します。これらのアプリのウインドウはパネルに出ません。";
+"Choose an app to exclude" = "除外するアプリを選ぶ";
+"Remove selected apps from exclusions" = "選んだアプリを除外リストから外す";
+"Exclude Applications" = "アプリを除外";
+"Exclude" = "除外";
+
+/* Appearance */
+"Window previews" = "ウインドウのプレビュー";
+"Thumbnail size:" = "プレビューの大きさ：";
+"Quality:" = "画質：";
+"Low (faster)" = "低（速い）";
+"Medium" = "中";
+"High (sharpest)" = "高（最も鮮明）";
+"App icon on previews:" = "プレビュー上のアプリアイコン：";
+"None" = "なし";
+"Small" = "小";
+"Large" = "大";
+"Show large app icons while previews load" = "プレビューの読み込み中は大きなアイコンを表示";
+"Switcher appearance" = "パネルの外観";
+"Theme:" = "テーマ：";
+"Dark" = "ダーク";
+"Light" = "ライト";
+"Hide animation:" = "閉じるときの効果：";
+"Fade" = "フェード";
+
+/* Permissions */
+"Accessibility" = "アクセシビリティ";
+"Screen Recording" = "画面収録";
+"Input Monitoring" = "入力監視";
+"Required to intercept shortcuts and activate windows." = "必須：ショートカットの受け取りとウインドウの切り替えに使います。";
+"Required to show window previews." = "ウインドウのプレビュー表示に必要です。";
+"Optional access for receiving global keyboard events." = "任意：キー入力を受け取るために使います。";
+"Granted" = "許可済み";
+"Not Granted" = "未許可";
+"Open Settings…" = "設定を開く…";
+"Recheck" = "再確認";
+"Statuses refresh when you return to this window." = "このウインドウに戻ると状態が更新されます。";
+
+/* About */
+"Version %@ (build %@)" = "バージョン %@（ビルド %@）";
+"A fast window switcher for macOS — an independent, MIT-licensed reimplementation inspired by HyperSwitch by Christian Baumgart. It does not contain any original HyperSwitch code." = "macOS 用の軽快なウインドウ切り替えツール。Christian Baumgart 氏の HyperSwitch に着想を得て独自に書き直したもので、MIT ライセンスで公開しています。HyperSwitch のコードは含みません。";
+"Report an Issue" = "問題を報告";
+"Restore Defaults…" = "初期設定に戻す…";
+"Restore default preferences?" = "初期設定に戻しますか？";
+"This resets the language, shortcuts, window order and filters, and appearance. Your macOS permissions and launch-at-login setting stay as they are." = "言語、ショートカット、ウインドウの並び順と表示条件、外観が初期設定に戻ります。macOS の権限とログイン時の起動はそのままです。";
+"Restore Defaults" = "初期設定に戻す";
+"Cancel" = "キャンセル";
+
+/* Menu */
+"Show Switcher" = "パネルを表示";
+"Preferences…" = "設定…";
+"Window Filters…" = "表示するウインドウ…";
+"Setup…" = "セットアップ…";
+"Launch at Login" = "ログイン時に起動";
+"Reset Window Order" = "ウインドウの並び順をリセット";
+"About NeoHyperSwitch" = "NeoHyperSwitch について";
+"Quit NeoHyperSwitch" = "NeoHyperSwitch を終了";
+"NeoHyperSwitch needs permissions" = "NeoHyperSwitch に権限が必要です";
+"%@: %@" = "%@：%@";
+
+/* Setup window */
+"NeoHyperSwitch Setup" = "NeoHyperSwitch セットアップ";
+"Welcome to NeoHyperSwitch" = "NeoHyperSwitch へようこそ";
+"A fast, maintained window switcher for macOS." = "macOS 用の軽快なウインドウ切り替えツールです。";
+"Intercept ⌘Tab and raise the selected window." = "⌘Tab を受け取り、選んだウインドウを前面に出します。";
+"Capture live window thumbnails with ScreenCaptureKit." = "ウインドウのプレビューを作ります。";
+"Optional fallback for receiving global key events." = "任意。キー入力を受け取るための予備です。";
+"All required permissions are granted. If ⌘Tab does not work yet, relaunch NeoHyperSwitch once." = "必要な権限はすべて許可されています。⌘Tab がまだ効かない場合は、NeoHyperSwitch を一度開き直してください。";
+"Accessibility is required for ⌘Tab and window activation. Screen Recording is required for live previews. macOS may ask for Touch ID or your password when you enable these switches. Input Monitoring is optional on most systems but can help older macOS builds deliver the event tap." = "アクセシビリティは ⌘Tab とウインドウの切り替えに必須です。画面収録はプレビューの表示に必要です。スイッチを入れるとき、macOS が Touch ID やパスワードを求めることがあります。入力監視は通常不要ですが、古い macOS では役立つことがあります。";
+"Relaunch NeoHyperSwitch" = "NeoHyperSwitch を開き直す";
+"Done" = "完了";
+
+/* Alerts */
+"Could not change launch at login" = "ログイン時の起動を変更できませんでした";
+"If NeoHyperSwitch is running from a build folder, move NeoHyperSwitch.app to /Applications and try again." = "ビルドフォルダから起動している場合は、NeoHyperSwitch.app を「アプリケーション」フォルダに移してからもう一度お試しください。";
+"OK" = "OK";
+
+/* VoiceOver descriptions */
+"Show switcher delay in milliseconds" = "パネルを表示するまでのミリ秒数";
+"Show switcher delay" = "パネルを表示するまでの時間";
+"Enable all windows shortcut" = "「すべてのウインドウ」のショートカットを有効にする";
+"Enable current app shortcut" = "「使用中のアプリ」のショートカットを有効にする";
+"All windows modifier" = "「すべてのウインドウ」の修飾キー";
+"Current app modifier" = "「使用中のアプリ」の修飾キー";
+"Thumbnail size" = "プレビューの大きさ";
+"Excluded applications" = "除外するアプリ";
+"Add excluded application" = "除外するアプリを追加";
+"Remove selected excluded applications" = "選んだ除外アプリを削除";
+"Excluded bundle identifier" = "除外するバンドル ID";

@@ -22,20 +22,22 @@ enum SelfTest {
         let settings = AppSettings.shared
         let snapshot = WindowEnumerator.snapshot(
             WindowQuery(
-                scope: WindowFilter.Scope(includeOffscreen: true, includeAllWindows: settings.includeAllWindows),
+                scope: WindowFilter.Scope(
+                    includeMinimized: true, includeOffscreen: true, includeAllWindows: settings.includeAllWindows
+                ),
                 ordering: WindowOrdering.Options(mode: settings.windowSortMode)
             ),
             focusTracker: focusTracker
         )
         let windows = snapshot.windows
-        lines.append("window order: \(settings.windowSortMode.title)")
+        lines.append("window order: \(settings.windowSortMode)")
         lines.append("current window: \(snapshot.currentID ?? 0), quick ⌘Tab goes to: \(snapshot.previousID ?? 0)")
         lines.append(snapshotTiming(focusTracker: focusTracker))
         lines.append("switchable windows: \(windows.count)")
         for window in windows.prefix(40) {
             lines.append(
                 "  id=\(window.id) pid=\(window.pid) app=\(window.appName) "
-                + "title=\(window.title) onScreen=\(window.isOnScreen) "
+                + "title=\(window.title) onScreen=\(window.isOnScreen) minimized=\(window.isMinimized) "
                 + "frame=\(Int(window.frame.origin.x)),\(Int(window.frame.origin.y)) "
                 + "\(Int(window.frame.width))x\(Int(window.frame.height))"
             )

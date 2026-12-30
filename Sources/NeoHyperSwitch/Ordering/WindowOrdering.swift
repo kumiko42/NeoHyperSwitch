@@ -7,10 +7,10 @@ enum WindowSortMode: Int, CaseIterable, Sendable {
     /// Windows of one application stay together, most recent application first.
     case groupedByApp = 1
 
-    var title: String {
+    @MainActor var title: String {
         switch self {
-        case .recentWindows: return "Most recent window"
-        case .groupedByApp: return "App (grouped)"
+        case .recentWindows: return tr("Most recent window")
+        case .groupedByApp: return tr("App (grouped)")
         }
     }
 }
@@ -84,7 +84,7 @@ enum WindowOrdering {
             return topmost(of: windows)
         }
         if let focused = context.focused, focused.pid == frontmostPID,
-           let window = windows.first(where: { $0.id == focused.windowID }) {
+           let window = windows.first(where: { $0.id == focused.windowID && !$0.isMinimized }) {
             return window
         }
         return topmost(of: windows.filter { $0.pid == frontmostPID })
@@ -99,13 +99,16 @@ enum WindowOrdering {
 
     /// Windows that had focus come first, by recency. The others follow:
     /// visible ones first, then by application recency, then front to back.
+    /// Minimized windows were put away on purpose, so they always come last
+    /// and a quick ⌘Tab does not bring them back.
     private static func sortedByRecency(_ windows: [WindowInfo], context: Context) -> [WindowInfo] {
         let focusRank = ranks(context.focusOrder)
         let appRank = ranks(context.appOrder)
-        func key(_ window: WindowInfo) -> (Int, Int, Int, Int) {
-            if let rank = focusRank[window.id] { return (0, rank, 0, 0) }
+        func key(_ window: WindowInfo) -> (Int, Int, Int, Int, Int) {
+            let away = window.isMinimized ? 1 : 0
+            if let rank = focusRank[window.id] { return (away, 0, rank, 0, 0) }
             let app = window.bundleID.flatMap { appRank[$0] } ?? .max
-            return (1, window.isOnScreen ? 0 : 1, app, window.zIndex)
+            return (away, 1, window.isOnScreen ? 0 : 1, app, window.zIndex)
         }
         return windows
             .map { (key: key($0), window: $0) }

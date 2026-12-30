@@ -1,0 +1,136 @@
+/* The key is the English text in the source, see Localization.swift. */
+
+/* Settings window */
+"General" = "通用";
+"Windows" = "窗口";
+"Appearance" = "外观";
+"Permissions" = "权限";
+"About" = "关于";
+
+/* General */
+"Language:" = "语言：";
+"System Default" = "跟随系统";
+"Launch NeoHyperSwitch at login" = "登录时自动启动 NeoHyperSwitch";
+"Shortcuts" = "快捷键";
+"All windows:" = "所有窗口：";
+"Current app’s windows:" = "当前应用的窗口：";
+"+ ` (key above Tab)" = "+ `（Tab 上方的键）";
+"Show switcher after:" = "按住多久后显示：";
+"ms" = "毫秒";
+"Show on:" = "显示在：";
+"Active Screen" = "当前屏幕";
+"Main Screen" = "主屏幕";
+"A quick ⌘Tab tap switches to the previous window immediately without drawing the switcher. Hold ⌘ longer than this to see all windows." = "轻点 ⌘Tab 会直接回到上一个窗口，不显示切换面板。按住 ⌘ 超过这个时间，才会列出所有窗口。";
+"Press Shift to cycle backwards" = "按 Shift 往回选";
+"App visibility" = "图标显示";
+"Show icon in menu bar" = "在菜单栏显示图标";
+"Show icon in Dock" = "在程序坞显示图标";
+"When the menu-bar icon is hidden, open NeoHyperSwitch again (Finder, Spotlight or Launchpad) to show this window." = "隐藏菜单栏图标后，再打开一次 NeoHyperSwitch（从访达、聚焦或启动台）就能回到这个窗口。";
+
+/* Windows */
+"Window order" = "窗口次序";
+"List windows by:" = "排列方式：";
+"Most recent window" = "按窗口，最近用过的在前";
+"App (grouped)" = "按应用分组";
+"“Most recent window” treats every window on its own. “App (grouped)” keeps each app’s windows next to each other. Either way, a quick ⌘Tab returns to the window you used last." = "“按窗口”把每个窗口单独排序；“按应用分组”让同一个应用的窗口挨在一起。无论选哪个，轻点 ⌘Tab 都会回到上一个用过的窗口。";
+"Window filters" = "显示哪些窗口";
+"Include minimized windows" = "显示已最小化的窗口";
+"Include windows from other Spaces and hidden apps" = "显示其他桌面和已隐藏应用的窗口";
+"Include windows from other displays" = "显示其他显示器上的窗口";
+"Include all windows that Mission Control shows" = "显示调度中心里的所有窗口";
+"Also lists windows of menu-bar and background apps, titled dialogs and floating panels, and NeoHyperSwitch’s own windows." = "还会列出后台程序的窗口、有标题的对话框和浮动面板，以及 NeoHyperSwitch 自己的窗口。";
+"Hide transparent overlay windows" = "隐藏透明的覆盖窗口";
+"Some background tools cover the screen with an invisible window that clicks pass through." = "有些后台工具会在整个屏幕上盖一层看不见的窗口，鼠标点击会直接穿过去。";
+"Excluded apps" = "排除的应用";
+"No excluded apps" = "没有排除任何应用";
+"Application" = "应用";
+"Bundle identifier (editable)" = "应用标识符（可编辑）";
+"Add an app with +, or edit a bundle identifier directly. Windows of these apps stay out of the switcher." = "点 + 添加应用，也可以直接修改标识符。这些应用的窗口不会出现在切换面板里。";
+"Choose an app to exclude" = "选择要排除的应用";
+"Remove selected apps from exclusions" = "把选中的应用移出排除列表";
+"Exclude Applications" = "排除应用";
+"Exclude" = "排除";
+
+/* Appearance */
+"Window previews" = "窗口预览";
+"Thumbnail size:" = "预览大小：";
+"Quality:" = "清晰度：";
+"Low (faster)" = "低（更快）";
+"Medium" = "中";
+"High (sharpest)" = "高（最清晰）";
+"App icon on previews:" = "预览上的应用图标：";
+"None" = "无";
+"Small" = "小";
+"Large" = "大";
+"Show large app icons while previews load" = "预览加载时显示大图标";
+"Switcher appearance" = "切换面板外观";
+"Theme:" = "主题：";
+"Dark" = "深色";
+"Light" = "浅色";
+"Hide animation:" = "消失动画：";
+"Fade" = "淡出";
+
+/* Permissions */
+"Accessibility" = "辅助功能";
+"Screen Recording" = "屏幕录制";
+"Input Monitoring" = "输入监控";
+"Required to intercept shortcuts and activate windows." = "必须开启：用来接管快捷键和切换窗口。";
+"Required to show window previews." = "显示窗口预览需要它。";
+"Optional access for receiving global keyboard events." = "可选：用来接收全局按键。";
+"Granted" = "已允许";
+"Not Granted" = "未允许";
+"Open Settings…" = "打开系统设置…";
+"Recheck" = "重新检查";
+"Statuses refresh when you return to this window." = "回到这个窗口时会自动刷新状态。";
+
+/* About */
+"Version %@ (build %@)" = "版本 %@（构建 %@）";
+"A fast window switcher for macOS — an independent, MIT-licensed reimplementation inspired by HyperSwitch by Christian Baumgart. It does not contain any original HyperSwitch code." = "轻快的 macOS 窗口切换器。灵感来自 Christian Baumgart 的 HyperSwitch，独立重写，以 MIT 许可发布，不含任何 HyperSwitch 原版代码。";
+"Report an Issue" = "反馈问题";
+"Restore Defaults…" = "恢复默认设置…";
+"Restore default preferences?" = "恢复默认设置？";
+"This resets the language, shortcuts, window order and filters, and appearance. Your macOS permissions and launch-at-login setting stay as they are." = "语言、快捷键、窗口次序和过滤、外观都会恢复默认。系统权限和登录时启动保持不变。";
+"Restore Defaults" = "恢复默认";
+"Cancel" = "取消";
+
+/* Menu */
+"Show Switcher" = "显示切换面板";
+"Preferences…" = "设置…";
+"Window Filters…" = "窗口过滤…";
+"Setup…" = "权限引导…";
+"Launch at Login" = "登录时启动";
+"Reset Window Order" = "重置窗口次序";
+"About NeoHyperSwitch" = "关于 NeoHyperSwitch";
+"Quit NeoHyperSwitch" = "退出 NeoHyperSwitch";
+"NeoHyperSwitch needs permissions" = "NeoHyperSwitch 需要权限";
+"%@: %@" = "%@：%@";
+
+/* Setup window */
+"NeoHyperSwitch Setup" = "NeoHyperSwitch 权限引导";
+"Welcome to NeoHyperSwitch" = "欢迎使用 NeoHyperSwitch";
+"A fast, maintained window switcher for macOS." = "轻快的 macOS 窗口切换器。";
+"Intercept ⌘Tab and raise the selected window." = "接管 ⌘Tab，把选中的窗口放到最前。";
+"Capture live window thumbnails with ScreenCaptureKit." = "生成窗口的实时预览。";
+"Optional fallback for receiving global key events." = "可选，用来接收全局按键。";
+"All required permissions are granted. If ⌘Tab does not work yet, relaunch NeoHyperSwitch once." = "需要的权限都已允许。如果 ⌘Tab 还没生效，重新打开一次 NeoHyperSwitch。";
+"Accessibility is required for ⌘Tab and window activation. Screen Recording is required for live previews. macOS may ask for Touch ID or your password when you enable these switches. Input Monitoring is optional on most systems but can help older macOS builds deliver the event tap." = "辅助功能用来接管 ⌘Tab 和切换窗口，必须开启。屏幕录制用来显示窗口预览。打开开关时，macOS 可能会要求触控 ID 或密码。输入监控一般不需要，只在部分旧系统上有帮助。";
+"Relaunch NeoHyperSwitch" = "重新打开 NeoHyperSwitch";
+"Done" = "完成";
+
+/* Alerts */
+"Could not change launch at login" = "无法更改“登录时启动”";
+"If NeoHyperSwitch is running from a build folder, move NeoHyperSwitch.app to /Applications and try again." = "如果是从构建目录运行的，请先把 NeoHyperSwitch.app 移到“应用程序”文件夹再试。";
+"OK" = "好";
+
+/* VoiceOver descriptions */
+"Show switcher delay in milliseconds" = "显示面板前的等待毫秒数";
+"Show switcher delay" = "显示面板前的等待时间";
+"Enable all windows shortcut" = "启用“所有窗口”快捷键";
+"Enable current app shortcut" = "启用“当前应用”快捷键";
+"All windows modifier" = "“所有窗口”的修饰键";
+"Current app modifier" = "“当前应用”的修饰键";
+"Thumbnail size" = "预览大小";
+"Excluded applications" = "排除的应用";
+"Add excluded application" = "添加要排除的应用";
+"Remove selected excluded applications" = "移除选中的排除项";
+"Excluded bundle identifier" = "要排除的应用标识符";

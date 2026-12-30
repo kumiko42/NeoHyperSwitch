@@ -8,12 +8,13 @@ private let mail: pid_t = 300
 
 /// `windows` are listed front to back, like CGWindowList does.
 private func window(
-    _ id: CGWindowID, _ pid: pid_t, z: Int = 0, onScreen: Bool = true, floating: Bool = false, x: CGFloat = 0
+    _ id: CGWindowID, _ pid: pid_t, z: Int = 0, onScreen: Bool = true, minimized: Bool = false,
+    floating: Bool = false, x: CGFloat = 0
 ) -> WindowInfo {
     WindowInfo(
         id: id, pid: pid, appName: "app\(pid)", bundleID: "app.\(pid)", title: "window \(id)",
         frame: CGRect(x: x, y: 0, width: 800, height: 600),
-        isOnScreen: onScreen, isFloating: floating, zIndex: z, sharingState: 1
+        isOnScreen: onScreen && !minimized, isMinimized: minimized, isFloating: floating, zIndex: z, sharingState: 1
     )
 }
 
@@ -127,5 +128,37 @@ private func quickSwitchTarget(_ snapshot: WindowSnapshot) -> CGWindowID {
         let windows = [window(1, chrome), window(2, chrome, z: 1), window(3, finder, z: 2)]
         #expect(arrange(windows, order: [1, 3, 2], frontmost: chrome).initialIndex(backwards: true) == 2)
         #expect(arrange([windows[0]], order: [1], frontmost: chrome).initialIndex(backwards: true) == 0)
+    }
+
+    // MARK: - Minimized windows and overlays
+
+    @Test(arguments: WindowSortMode.allCases)
+    func minimizedWindowsComeLastAndQuickSwitchSkipsThem(mode: WindowSortMode) {
+        let windows = [
+            window(1, chrome), window(2, mail, z: 1, minimized: true), window(3, finder, z: 2), window(4, finder, z: 3)
+        ]
+        // Mail was used right before it was minimized.
+        let snapshot = arrange(windows, order: [1, 2, 3], frontmost: chrome, .init(mode: mode))
+        #expect(ids(snapshot) == [1, 3, 4, 2])
+        #expect(quickSwitchTarget(snapshot) == 3)
+    }
+
+    /// The application stays frontmost after its only window is minimized.
+    @Test func windowThatWasJustMinimizedIsNotCurrent() {
+        let windows = [window(1, chrome, minimized: true), window(3, finder, z: 1), window(4, mail, z: 2)]
+        let snapshot = arrange(windows, order: [1, 3, 4], frontmost: chrome)
+        #expect(snapshot.currentID == nil)
+        #expect(ids(snapshot) == [3, 4, 1])
+        #expect(quickSwitchTarget(snapshot) == 3)
+    }
+
+    @Test func onlyMinimizedWindowsLeftCanStillBeReached() {
+        let windows = [window(1, chrome), window(2, chrome, z: 1, minimized: true)]
+        #expect(quickSwitchTarget(arrange(windows, order: [1, 2], frontmost: chrome)) == 2)
+    }
+
+    @Test func overlayOnTopOfEverythingIsNeverCurrent() {
+        let windows = [window(9, mail, floating: true), window(1, chrome, z: 1), window(3, finder, z: 2)]
+        #expect(arrange(windows, order: [], frontmost: nil).currentID == 1)
     }
 }

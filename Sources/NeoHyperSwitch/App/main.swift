@@ -7,6 +7,7 @@ private func runApplication() {
     // as FocusTracker, which read UserDefaults.
     AppSettings.shared.registerDefaults()
     AppSettings.shared.migrateLegacyDefaultsIfNeeded()
+    AppSettings.shared.splitOffscreenSettingIfNeeded()
     let delegate = AppDelegate()
     application.delegate = delegate
     application.setActivationPolicy(.accessory)

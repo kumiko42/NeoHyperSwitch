@@ -3,16 +3,19 @@ import CoreGraphics
 
 /// Decides which WindowServer windows are worth switching to.
 ///
-/// Create one per window list: it remembers which of our own windows were
-/// visible at that moment.
+/// Create one per window list: it looks up what the list does not tell about
+/// those windows, and which of our own were visible at that moment.
 @MainActor
 struct WindowFilter {
     /// Which kinds of windows the user wants to see.
     struct Scope {
-        /// Minimized windows and windows on other Spaces.
+        var includeMinimized = false
+        /// Windows on other Spaces and of hidden applications.
         var includeOffscreen = false
         /// Mission Control parity, see `AppSettings.includeAllWindows`.
         var includeAllWindows = false
+        /// Leave out click-through overlays.
+        var hideOverlays = false
         var excludedBundleIDs: Set<String> = []
     }
 
@@ -34,16 +37,20 @@ struct WindowFilter {
         static let normal = 0
         static let floating = 3
         static let modalPanel = 8
+        static let switchable: Set<Int> = [normal, floating, modalPanel]
     }
 
     private let scope: Scope
     private let ownPID = ProcessInfo.processInfo.processIdentifier
     private let ownWindowNumbers: Set<Int>
+    /// nil if the system does not tell.
+    private let flags: [CGWindowID: WindowFlags]?
     /// Processes that are not applications but own windows, often many.
     private var otherPIDs: Set<pid_t> = []
 
-    init(scope: Scope) {
+    init(scope: Scope, for windows: [ServerWindow]) {
         self.scope = scope
+        flags = SkyLight.windowFlags(of: windows.filter { Layer.switchable.contains($0.layer) }.map(\.id))
         ownWindowNumbers = scope.includeAllWindows
             ? Set(NSApp.windows.filter { $0.isVisible && $0.level == .normal }.map(\.windowNumber))
             : []
@@ -76,7 +83,8 @@ struct WindowFilter {
             title: window.title,
             frame: window.bounds,
             isOnScreen: window.isOnScreen,
-            isFloating: window.layer != Layer.normal,
+            isMinimized: isMinimized(window),
+            isFloating: window.layer != Layer.normal || isOverlay(window),
             zIndex: zIndex,
             sharingState: window.sharingState
         )
@@ -88,7 +96,7 @@ struct WindowFilter {
         guard window.alpha > 0.01,
               size.width >= 60, size.height >= 40,
               size.width < 12_000, size.height < 12_000,
-              window.isOnScreen || scope.includeOffscreen
+              isInScope(window)
         else { return false }
 
         switch window.layer {
@@ -105,6 +113,21 @@ struct WindowFilter {
         }
     }
 
+    private func isInScope(_ window: ServerWindow) -> Bool {
+        if window.isOnScreen { return !(scope.hideOverlays && isOverlay(window)) }
+        // Without flags the two kinds look the same; either option shows both.
+        guard flags != nil else { return scope.includeMinimized || scope.includeOffscreen }
+        return isMinimized(window) ? scope.includeMinimized : scope.includeOffscreen
+    }
+
+    private func isMinimized(_ window: ServerWindow) -> Bool {
+        !window.isOnScreen && flags?[window.id]?.contains(.minimized) == true
+    }
+
+    private func isOverlay(_ window: ServerWindow) -> Bool {
+        flags?[window.id]?.contains(.clickThrough) == true
+    }
+
     private func isAllowed(_ window: ServerWindow, policy: NSApplication.ActivationPolicy) -> Bool {
         switch policy {
         case .regular:
@@ -112,7 +135,7 @@ struct WindowFilter {
         case .accessory:
             // Menu-bar apps keep hidden, untitled helper windows around
             // (often exactly 500×500). Off-screen, they are never useful.
-            return window.isOnScreen || !window.title.isEmpty || window.pid == ownPID
+            return window.isOnScreen || isMinimized(window) || !window.title.isEmpty || window.pid == ownPID
         case .prohibited:
             // Background agents and XPC services (for example the Open and
             // Save panel service) only in Mission Control mode, and only when

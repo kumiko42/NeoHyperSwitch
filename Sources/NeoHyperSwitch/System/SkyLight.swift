@@ -1,6 +1,16 @@
 import ApplicationServices
 import CoreGraphics
 import Darwin
+import Foundation
+
+/// WindowServer window tags, as far as the switcher cares.
+struct WindowFlags: OptionSet {
+    let rawValue: UInt64
+    /// Clicks pass through to whatever is below (`ignoresMouseEvents`): an
+    /// invisible overlay, not a window to work in.
+    static let clickThrough = WindowFlags(rawValue: 1 << 9)
+    static let minimized = WindowFlags(rawValue: 1 << 60)
+}
 
 /// Thin, optional bindings to the private SkyLight (WindowServer client)
 /// calls that make a specific window frontmost and key in one step.
@@ -12,6 +22,9 @@ import Darwin
 /// which is the "lag" visible after releasing ⌘. Asking SkyLight to front the
 /// process *with a window ID* does the whole thing in one transaction. The
 /// same technique is used by other window switchers.
+///
+/// It also reads window flags that the public window list leaves out, see
+/// `WindowFlags`.
 ///
 /// Every symbol is resolved with `dlsym` at runtime. If Apple renames or
 /// removes one, `isAvailable` becomes false and `WindowActivator` silently
@@ -67,6 +80,41 @@ enum SkyLight {
         makeKeyWindow(windowID: windowID, psn: &psn, post: postEventRecord)
         return true
     }
+
+    // MARK: - Window flags
+
+    private typealias MainConnectionID = @convention(c) () -> Int32
+    private typealias QueryWindows = @convention(c) (Int32, CFArray, Int32) -> Unmanaged<CFTypeRef>?
+    private typealias CopyWindows = @convention(c) (CFTypeRef) -> Unmanaged<CFTypeRef>?
+    private typealias Advance = @convention(c) (CFTypeRef) -> Bool
+    private typealias GetWindowID = @convention(c) (CFTypeRef) -> CGWindowID
+    private typealias GetTags = @convention(c) (CFTypeRef) -> UInt64
+
+    private static let mainConnectionID = symbol("SLSMainConnectionID", as: MainConnectionID.self)
+    private static let queryWindows = symbol("SLSWindowQueryWindows", as: QueryWindows.self)
+    private static let copyWindows = symbol("SLSWindowQueryResultCopyWindows", as: CopyWindows.self)
+    private static let advance = symbol("SLSWindowIteratorAdvance", as: Advance.self)
+    private static let getWindowID = symbol("SLSWindowIteratorGetWindowID", as: GetWindowID.self)
+    private static let getTags = symbol("SLSWindowIteratorGetTags", as: GetTags.self)
+
+    /// The flags of all `ids` in one WindowServer round trip, or nil if the
+    /// private API is unavailable.
+    static func windowFlags(of ids: [CGWindowID]) -> [CGWindowID: WindowFlags]? {
+        guard let mainConnectionID, let queryWindows, let copyWindows, let advance, let getWindowID, let getTags
+        else { return nil }
+        guard !ids.isEmpty else { return [:] }
+        let numbers = ids.map { NSNumber(value: $0) } as CFArray
+        guard let query = queryWindows(mainConnectionID(), numbers, Int32(ids.count))?.takeRetainedValue(),
+              let iterator = copyWindows(query)?.takeRetainedValue()
+        else { return nil }
+        var flags: [CGWindowID: WindowFlags] = [:]
+        while advance(iterator) {
+            flags[getWindowID(iterator)] = WindowFlags(rawValue: getTags(iterator))
+        }
+        return flags
+    }
+
+    // MARK: - Key window
 
     /// Synthesises the two WindowServer event records that a mouse-down on
     /// the window's title bar would send, which makes it key inside its app.

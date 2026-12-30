@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var preferences: PreferencesWindowController?
     private var workspaceObservers: [NSObjectProtocol] = []
     private var settingsObserver: NSObjectProtocol?
+    private var language = AppSettings.shared.language
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.shared = self
@@ -245,6 +246,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(settings.showInDock ? .regular : .accessory)
         statusBar.setVisible(settings.showInMenuBar)
         statusBar.refresh()
+        if language != settings.language {
+            language = settings.language
+            // Not now: the pop-up button that changed it is still in use.
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { self?.rebuildWindows() }
+            }
+        }
     }
 
     private func wireWorkspaceObservers() {
@@ -283,6 +291,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onboarding = controller
         }
         onboarding?.show()
+    }
+
+    /// Their texts are set once, so a new language needs new content.
+    private func rebuildWindows() {
+        preferences?.rebuild()
+        let old = onboarding
+        onboarding = nil
+        if let window = old?.window, window.isVisible {
+            window.close()
+            showOnboarding()
+        }
     }
 
     private func showPreferences() {
@@ -331,8 +350,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             Log.error("Launch at login change failed: \(error.localizedDescription)")
             showAlert(
-                title: "Could not change launch at login",
-                message: "\(error.localizedDescription)\n\nIf NeoHyperSwitch is running from a build folder, move NeoHyperSwitch.app to /Applications and try again."
+                title: tr("Could not change launch at login"),
+                message: error.localizedDescription + "\n\n"
+                    + tr("If NeoHyperSwitch is running from a build folder, move NeoHyperSwitch.app to /Applications and try again.")
             )
         }
         statusBar.refresh()
@@ -344,7 +364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.messageText = title
         alert.informativeText = message
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: tr("OK"))
         alert.runModal()
     }
 }

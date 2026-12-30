@@ -6,15 +6,15 @@ final class WindowsPreferencesPane: PreferencesContentController, NSTableViewDat
     private let table = NSTableView()
     private var bundleIDs: [String] = []
     private var removeButton: NSButton!
-    private let emptyLabel = NSTextField(labelWithString: "No excluded apps")
+    private let emptyLabel = NSTextField(labelWithString: tr("No excluded apps"))
 
     override func loadView() {
         super.loadView()
         let appColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("application"))
-        appColumn.title = "Application"
+        appColumn.title = tr("Application")
         appColumn.width = 185
         let idColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("bundleID"))
-        idColumn.title = "Bundle identifier (editable)"
+        idColumn.title = tr("Bundle identifier (editable)")
         idColumn.width = 293
         table.addTableColumn(appColumn)
         table.addTableColumn(idColumn)
@@ -24,7 +24,7 @@ final class WindowsPreferencesPane: PreferencesContentController, NSTableViewDat
         table.allowsMultipleSelection = true
         table.dataSource = self
         table.delegate = self
-        table.setAccessibilityLabel("Excluded applications")
+        table.setAccessibilityLabel(tr("Excluded applications"))
         let scroll = NSScrollView()
         scroll.borderType = .bezelBorder
         scroll.hasVerticalScroller = true
@@ -47,31 +47,34 @@ final class WindowsPreferencesPane: PreferencesContentController, NSTableViewDat
             emptyLabel.centerYAnchor.constraint(equalTo: tableContainer.centerYAnchor)
         ])
         let add = button("+") { [weak self] in self?.chooseApp() }
-        add.setAccessibilityLabel("Add excluded application")
-        add.toolTip = "Choose an app to exclude"
+        add.setAccessibilityLabel(tr("Add excluded application"))
+        add.toolTip = tr("Choose an app to exclude")
         removeButton = button("−") { [weak self] in self?.removeSelectedApps() }
-        removeButton.setAccessibilityLabel("Remove selected excluded applications")
-        removeButton.toolTip = "Remove selected apps from exclusions"
+        removeButton.setAccessibilityLabel(tr("Remove selected excluded applications"))
+        removeButton.toolTip = tr("Remove selected apps from exclusions")
         let buttons = horizontal([add, removeButton, NSView()], spacing: 4)
         let sortMode = popup(
             WindowSortMode.allCases.map(\.title),
             read: { AppSettings.shared.windowSortMode.rawValue },
             write: { AppSettings.shared.windowSortMode = WindowSortMode(rawValue: $0) ?? .recentWindows }
         )
-        sortMode.setAccessibilityLabel("Window order")
+        sortMode.setAccessibilityLabel(tr("Window order"))
         install([
-            section("Window order", views: [
-                grid([("List windows by:", sortMode)]),
-                hint("“Most recent window” treats every window on its own. “App (grouped)” keeps each app’s windows next to each other. Either way, a quick ⌘Tab returns to the window you used last.")
+            section(tr("Window order"), views: [
+                grid([(tr("List windows by:"), sortMode)]),
+                hint(tr("“Most recent window” treats every window on its own. “App (grouped)” keeps each app’s windows next to each other. Either way, a quick ⌘Tab returns to the window you used last."))
             ]), separator(),
-            section("Window filters", views: [
-                checkbox("Include windows from other Spaces and minimized windows", key: \.includeOffscreenWindows),
-                checkbox("Include windows from other displays", key: \.includeOtherScreens),
-                checkbox("Include all windows that Mission Control shows", key: \.includeAllWindows),
-                hint("Also lists windows of menu-bar and background apps, titled dialogs and floating panels, and NeoHyperSwitch’s own windows.")
+            section(tr("Window filters"), views: [
+                checkbox(tr("Include minimized windows"), key: \.includeMinimizedWindows),
+                checkbox(tr("Include windows from other Spaces and hidden apps"), key: \.includeOffscreenWindows),
+                checkbox(tr("Include windows from other displays"), key: \.includeOtherScreens),
+                checkbox(tr("Include all windows that Mission Control shows"), key: \.includeAllWindows),
+                hint(tr("Also lists windows of menu-bar and background apps, titled dialogs and floating panels, and NeoHyperSwitch’s own windows.")),
+                checkbox(tr("Hide transparent overlay windows"), key: \.hideOverlayWindows),
+                hint(tr("Some background tools cover the screen with an invisible window that clicks pass through."))
             ]), separator(),
-            section("Excluded apps", views: [tableContainer, buttons,
-                hint("Add an app with +, or edit a bundle identifier directly. Selected apps’ windows stay out of the switcher.")])
+            section(tr("Excluded apps"), views: [tableContainer, buttons,
+                hint(tr("Add an app with +, or edit a bundle identifier directly. Windows of these apps stay out of the switcher."))])
         ])
     }
 
@@ -96,7 +99,7 @@ final class WindowsPreferencesPane: PreferencesContentController, NSTableViewDat
             field.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
             field.identifier = NSUserInterfaceItemIdentifier(id)
             field.delegate = self
-            field.setAccessibilityLabel("Excluded bundle identifier")
+            field.setAccessibilityLabel(tr("Excluded bundle identifier"))
             return field
         }
         let cell = NSTableCellView()
@@ -143,8 +146,8 @@ final class WindowsPreferencesPane: PreferencesContentController, NSTableViewDat
     private func chooseApp() {
         guard let window = view.window else { return }
         let panel = NSOpenPanel()
-        panel.title = "Exclude Applications"
-        panel.prompt = "Exclude"
+        panel.title = tr("Exclude Applications")
+        panel.prompt = tr("Exclude")
         panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
         panel.allowedContentTypes = [.applicationBundle]
         panel.canChooseDirectories = false

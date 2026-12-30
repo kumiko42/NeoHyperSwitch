@@ -16,7 +16,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "NeoHyperSwitch Setup"
+        window.title = tr("NeoHyperSwitch Setup")
         window.isReleasedWhenClosed = false
         window.center()
         super.init(window: window)
@@ -43,16 +43,16 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         update(statusLabel: inputStatus, granted: Permissions.inputMonitoring)
 
         if Permissions.accessibility && Permissions.screenRecording {
-            summaryLabel.stringValue = "All required permissions are granted. If ⌘Tab does not work yet, relaunch NeoHyperSwitch once."
+            summaryLabel.stringValue = tr("All required permissions are granted. If ⌘Tab does not work yet, relaunch NeoHyperSwitch once.")
             summaryLabel.textColor = .systemGreen
         } else {
-            summaryLabel.stringValue = "Accessibility is required for ⌘Tab and window activation. Screen Recording is required for live previews. macOS may ask for Touch ID or your password when you enable these switches. Input Monitoring is optional on most systems but can help older macOS builds deliver the event tap."
+            summaryLabel.stringValue = tr("Accessibility is required for ⌘Tab and window activation. Screen Recording is required for live previews. macOS may ask for Touch ID or your password when you enable these switches. Input Monitoring is optional on most systems but can help older macOS builds deliver the event tap.")
             summaryLabel.textColor = .secondaryLabelColor
         }
     }
 
     private func update(statusLabel: NSTextField, granted: Bool) {
-        statusLabel.stringValue = granted ? "Granted" : "Not Granted"
+        statusLabel.stringValue = granted ? tr("Granted") : tr("Not Granted")
         statusLabel.textColor = granted ? .systemGreen : .systemRed
         statusLabel.font = .systemFont(ofSize: 12, weight: .semibold)
     }
@@ -68,10 +68,10 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         icon.widthAnchor.constraint(equalToConstant: 52).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 52).isActive = true
 
-        let title = NSTextField(labelWithString: "Welcome to NeoHyperSwitch")
+        let title = NSTextField(labelWithString: tr("Welcome to NeoHyperSwitch"))
         title.font = .systemFont(ofSize: 21, weight: .bold)
 
-        let subtitle = NSTextField(wrappingLabelWithString: "A fast, maintained window switcher for macOS.")
+        let subtitle = NSTextField(wrappingLabelWithString: tr("A fast, maintained window switcher for macOS."))
         subtitle.font = .systemFont(ofSize: 13)
         subtitle.textColor = .secondaryLabelColor
 
@@ -87,20 +87,20 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
 
         let permissionStack = NSStackView(views: [
             permissionRow(
-                title: "Accessibility",
-                detail: "Intercept ⌘Tab and raise the selected window.",
+                title: tr("Accessibility"),
+                detail: tr("Intercept ⌘Tab and raise the selected window."),
                 statusLabel: accessibilityStatus,
                 action: #selector(openAccessibility)
             ),
             permissionRow(
-                title: "Screen Recording",
-                detail: "Capture live window thumbnails with ScreenCaptureKit.",
+                title: tr("Screen Recording"),
+                detail: tr("Capture live window thumbnails with ScreenCaptureKit."),
                 statusLabel: screenStatus,
                 action: #selector(openScreenRecording)
             ),
             permissionRow(
-                title: "Input Monitoring",
-                detail: "Optional fallback for receiving global key events.",
+                title: tr("Input Monitoring"),
+                detail: tr("Optional fallback for receiving global key events."),
                 statusLabel: inputStatus,
                 action: #selector(openInputMonitoring)
             )
@@ -112,11 +112,11 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         summaryLabel.font = .systemFont(ofSize: 12)
         summaryLabel.textColor = .secondaryLabelColor
 
-        let recheckButton = NSButton(title: "Recheck", target: self, action: #selector(recheck))
+        let recheckButton = NSButton(title: tr("Recheck"), target: self, action: #selector(recheck))
         recheckButton.bezelStyle = .rounded
-        let relaunchButton = NSButton(title: "Relaunch NeoHyperSwitch", target: self, action: #selector(relaunch))
+        let relaunchButton = NSButton(title: tr("Relaunch NeoHyperSwitch"), target: self, action: #selector(relaunch))
         relaunchButton.bezelStyle = .rounded
-        let doneButton = NSButton(title: "Done", target: self, action: #selector(done))
+        let doneButton = NSButton(title: tr("Done"), target: self, action: #selector(done))
         doneButton.bezelStyle = .rounded
         doneButton.keyEquivalent = "\r"
 
@@ -162,10 +162,15 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         textStack.alignment = .leading
         textStack.spacing = 2
 
-        let button = NSButton(title: "Open Settings…", target: self, action: action)
+        let button = NSButton(title: tr("Open Settings…"), target: self, action: action)
         button.bezelStyle = .rounded
 
-        let row = NSStackView(views: [textStack, statusLabel, button])
+        // Takes up the slack, so that the texts line up on the left and the
+        // buttons on the right.
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
+
+        let row = NSStackView(views: [textStack, spacer, statusLabel, button])
         row.orientation = .horizontal
         row.alignment = .centerY
         row.spacing = 12

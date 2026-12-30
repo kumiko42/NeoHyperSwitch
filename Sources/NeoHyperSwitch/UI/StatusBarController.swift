@@ -34,7 +34,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         guard let button = statusItem.button else { return }
         button.image = StatusBarIcon.image(warning: warning)
         button.toolTip = warning
-            ? "NeoHyperSwitch needs permissions"
+            ? tr("NeoHyperSwitch needs permissions")
             : "NeoHyperSwitch"
     }
 
@@ -43,6 +43,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     }
 
     func refresh() {
+        setWarning(warning)
         menuNeedsUpdate(menu)
     }
 
@@ -50,7 +51,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.removeAllItems()
 
         let showItem = NSMenuItem(
-            title: "Show Switcher",
+            title: tr("Show Switcher"),
             action: #selector(showSwitcherAction),
             keyEquivalent: "\t"
         )
@@ -60,35 +61,35 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
 
-        let prefsItem = NSMenuItem(title: "Preferences…", action: #selector(preferencesAction), keyEquivalent: ",")
+        let prefsItem = NSMenuItem(title: tr("Preferences…"), action: #selector(preferencesAction), keyEquivalent: ",")
         prefsItem.keyEquivalentModifierMask = [.command]
         prefsItem.target = self
         menu.addItem(prefsItem)
-        let filtersItem = NSMenuItem(title: "Window Filters…", action: #selector(windowFiltersAction), keyEquivalent: "")
+        let filtersItem = NSMenuItem(title: tr("Window Filters…"), action: #selector(windowFiltersAction), keyEquivalent: "")
         filtersItem.target = self
         menu.addItem(filtersItem)
         menu.addItem(.separator())
 
-        let permissionsItem = NSMenuItem(title: "Permissions", action: nil, keyEquivalent: "")
-        let permissionsMenu = NSMenu(title: "Permissions")
-        addPermissionItem(to: permissionsMenu, title: "Accessibility", granted: Permissions.accessibility,
+        let permissionsItem = NSMenuItem(title: tr("Permissions"), action: nil, keyEquivalent: "")
+        let permissionsMenu = NSMenu(title: tr("Permissions"))
+        addPermissionItem(to: permissionsMenu, title: tr("Accessibility"), granted: Permissions.accessibility,
                           action: #selector(openAccessibilitySettings))
-        addPermissionItem(to: permissionsMenu, title: "Screen Recording", granted: Permissions.screenRecording,
+        addPermissionItem(to: permissionsMenu, title: tr("Screen Recording"), granted: Permissions.screenRecording,
                           action: #selector(openScreenRecordingSettings))
-        addPermissionItem(to: permissionsMenu, title: "Input Monitoring", granted: Permissions.inputMonitoring,
+        addPermissionItem(to: permissionsMenu, title: tr("Input Monitoring"), granted: Permissions.inputMonitoring,
                           action: #selector(openInputMonitoringSettings))
         permissionsMenu.addItem(.separator())
-        let setupItem = NSMenuItem(title: "Setup…", action: #selector(showSetupAction), keyEquivalent: "")
+        let setupItem = NSMenuItem(title: tr("Setup…"), action: #selector(showSetupAction), keyEquivalent: "")
         setupItem.target = self
         permissionsMenu.addItem(setupItem)
-        let recheckItem = NSMenuItem(title: "Recheck", action: #selector(recheckAction), keyEquivalent: "")
+        let recheckItem = NSMenuItem(title: tr("Recheck"), action: #selector(recheckAction), keyEquivalent: "")
         recheckItem.target = self
         permissionsMenu.addItem(recheckItem)
         permissionsItem.submenu = permissionsMenu
         menu.addItem(permissionsItem)
 
         let loginItem = NSMenuItem(
-            title: "Launch at Login",
+            title: tr("Launch at Login"),
             action: #selector(toggleLaunchAtLoginAction),
             keyEquivalent: ""
         )
@@ -97,7 +98,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(loginItem)
 
         let resetItem = NSMenuItem(
-            title: "Reset Window Order",
+            title: tr("Reset Window Order"),
             action: #selector(resetOrderAction),
             keyEquivalent: ""
         )
@@ -107,7 +108,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
 
         let aboutItem = NSMenuItem(
-            title: "About NeoHyperSwitch",
+            title: tr("About NeoHyperSwitch"),
             action: #selector(aboutAction),
             keyEquivalent: ""
         )
@@ -115,7 +116,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(aboutItem)
 
         let quitItem = NSMenuItem(
-            title: "Quit NeoHyperSwitch",
+            title: tr("Quit NeoHyperSwitch"),
             action: #selector(quitAction),
             keyEquivalent: "q"
         )
@@ -126,7 +127,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     private func addPermissionItem(to menu: NSMenu, title: String, granted: Bool, action: Selector) {
         let item = NSMenuItem(
-            title: "\(title): \(granted ? "Granted" : "Not Granted")",
+            title: tr("%@: %@", title, granted ? tr("Granted") : tr("Not Granted")),
             action: action,
             keyEquivalent: ""
         )

@@ -3,7 +3,15 @@ import AppKit
 enum PreferencesPane: String, CaseIterable {
     case general, windows, appearance, permissions, about
 
-    var title: String { rawValue.capitalized }
+    @MainActor var title: String {
+        switch self {
+        case .general: return tr("General")
+        case .windows: return tr("Windows")
+        case .appearance: return tr("Appearance")
+        case .permissions: return tr("Permissions")
+        case .about: return tr("About")
+        }
+    }
 
     var symbol: String {
         switch self {
@@ -30,20 +38,8 @@ final class PreferencesWindowController: NSWindowController {
         super.init(window: window)
         tabs.tabStyle = .toolbar
         tabs.transitionOptions = []
-        panes = [GeneralPreferencesPane(), WindowsPreferencesPane(), AppearancePreferencesPane(),
-                 PermissionsPreferencesPane(), AboutPreferencesPane()]
-        for (kind, pane) in zip(PreferencesPane.allCases, panes) {
-            pane.title = kind.title
-            pane.loadViewIfNeeded()
-            pane.measureContent()
-            let item = NSTabViewItem(viewController: pane)
-            item.identifier = kind.rawValue
-            item.label = kind.title
-            item.image = NSImage(systemSymbolName: kind.symbol, accessibilityDescription: kind.title)
-            tabs.addTabViewItem(item)
-        }
+        loadPanes()
         window.contentViewController = tabs
-        tabs.onSelection = { [weak self] in self?.selectionChanged() }
         selectSavedPane()
         resizeToSelectedPane(animated: false)
         window.center()
@@ -56,6 +52,33 @@ final class PreferencesWindowController: NSWindowController {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     deinit { NotificationCenter.default.removeObserver(self) }
+
+    private func loadPanes() {
+        tabs.onSelection = nil
+        tabs.tabViewItems.forEach(tabs.removeTabViewItem)
+        panes = [GeneralPreferencesPane(), WindowsPreferencesPane(), AppearancePreferencesPane(),
+                 PermissionsPreferencesPane(), AboutPreferencesPane()]
+        for (kind, pane) in zip(PreferencesPane.allCases, panes) {
+            pane.title = kind.title
+            pane.loadViewIfNeeded()
+            pane.measureContent()
+            let item = NSTabViewItem(viewController: pane)
+            item.identifier = kind.rawValue
+            item.label = kind.title
+            item.image = NSImage(systemSymbolName: kind.symbol, accessibilityDescription: kind.title)
+            tabs.addTabViewItem(item)
+        }
+        tabs.onSelection = { [weak self] in self?.selectionChanged() }
+    }
+
+    /// Starts over with new panes, for a change of the interface language.
+    func rebuild() {
+        window?.endEditing(for: nil)
+        loadPanes()
+        selectSavedPane()
+        reloadPanes()
+        resizeToSelectedPane(animated: false)
+    }
 
     func show() {
         selectSavedPane()
@@ -91,7 +114,7 @@ final class PreferencesWindowController: NSWindowController {
         guard let window, panes.indices.contains(tabs.selectedTabViewItemIndex) else { return }
         let pane = panes[tabs.selectedTabViewItemIndex]
         pane.measureContent()
-        window.title = pane.title ?? "General"
+        window.title = pane.title ?? ""
         let size = pane.preferredContentSize
         tabs.preferredContentSize = size
         // contentLayoutRect excludes the toolbar; preserve the top edge as panes change.

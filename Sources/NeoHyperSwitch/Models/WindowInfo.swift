@@ -11,7 +11,9 @@ struct WindowInfo: Identifiable, Sendable {
     let title: String
     let frame: CGRect
     let isOnScreen: Bool
-    /// Floating panels and modal dialogs, stacked above normal windows.
+    let isMinimized: Bool
+    /// Floating panels, modal dialogs and click-through overlays: stacked
+    /// above the window being worked in without being it.
     let isFloating: Bool
     /// Position in the front-to-back window list.
     let zIndex: Int

@@ -7,7 +7,7 @@ final class AppearancePreferencesPane: PreferencesContentController {
         let slider = NSSlider(value: settings.thumbnailSize, minValue: 120, maxValue: 240, target: nil, action: nil)
         slider.isContinuous = true
         slider.widthAnchor.constraint(equalToConstant: 215).isActive = true
-        slider.setAccessibilityLabel("Thumbnail size")
+        slider.setAccessibilityLabel(tr("Thumbnail size"))
         let value = NSTextField(labelWithString: "")
         value.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         value.textColor = .secondaryLabelColor
@@ -33,13 +33,13 @@ final class AppearancePreferencesPane: PreferencesContentController {
                               read: { AppSettings.shared.hideAnimation.rawValue },
                               write: { AppSettings.shared.hideAnimation = HideAnimation(rawValue: $0) ?? .none })
         install([
-            section("Window previews", views: [grid([
-                ("Thumbnail size:", horizontal([slider, value])), ("Quality:", quality),
-                ("App icon on previews:", badge)
+            section(tr("Window previews"), views: [grid([
+                (tr("Thumbnail size:"), horizontal([slider, value])), (tr("Quality:"), quality),
+                (tr("App icon on previews:"), badge)
             ]),
-                checkbox("Show large app icons while previews load", key: \.showLargeAppIcons)]),
+                checkbox(tr("Show large app icons while previews load"), key: \.showLargeAppIcons)]),
             separator(),
-            section("Switcher appearance", views: [grid([("Theme:", theme), ("Hide animation:", animation)])])
+            section(tr("Switcher appearance"), views: [grid([(tr("Theme:"), theme), (tr("Hide animation:"), animation)])])
         ])
     }
 }

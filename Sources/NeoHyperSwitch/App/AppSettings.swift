@@ -6,11 +6,11 @@ enum ThumbnailQuality: Int, CaseIterable, Sendable {
     case medium = 1
     case high = 2
 
-    var title: String {
+    @MainActor var title: String {
         switch self {
-        case .low: return "Low (faster)"
-        case .medium: return "Medium"
-        case .high: return "High (sharpest)"
+        case .low: return tr("Low (faster)")
+        case .medium: return tr("Medium")
+        case .high: return tr("High (sharpest)")
         }
     }
 
@@ -30,10 +30,10 @@ enum ScreenChoice: Int, CaseIterable {
     case active = 0
     case main = 1
 
-    var title: String {
+    @MainActor var title: String {
         switch self {
-        case .active: return "Active Screen"
-        case .main: return "Main Screen"
+        case .active: return tr("Active Screen")
+        case .main: return tr("Main Screen")
         }
     }
 }
@@ -43,11 +43,11 @@ enum AppearanceTheme: Int, CaseIterable {
     case dark = 1
     case light = 2
 
-    var title: String {
+    @MainActor var title: String {
         switch self {
-        case .system: return "System Default"
-        case .dark: return "Dark"
-        case .light: return "Light"
+        case .system: return tr("System Default")
+        case .dark: return tr("Dark")
+        case .light: return tr("Light")
         }
     }
 }
@@ -59,12 +59,12 @@ enum AppIconBadge: Int, CaseIterable {
     case medium = 2
     case large = 3
 
-    var title: String {
+    @MainActor var title: String {
         switch self {
-        case .hidden: return "None"
-        case .small: return "Small"
-        case .medium: return "Medium"
-        case .large: return "Large"
+        case .hidden: return tr("None")
+        case .small: return tr("Small")
+        case .medium: return tr("Medium")
+        case .large: return tr("Large")
         }
     }
 
@@ -83,10 +83,10 @@ enum HideAnimation: Int, CaseIterable {
     case none = 0
     case fade = 1
 
-    var title: String {
+    @MainActor var title: String {
         switch self {
-        case .none: return "None"
-        case .fade: return "Fade"
+        case .none: return tr("None")
+        case .fade: return tr("Fade")
         }
     }
 }
@@ -101,6 +101,9 @@ final class AppSettings {
     static let legacyBundleID = "com.hyperswitch.ng"
 
     private enum Key {
+        static let language = "language"
+        static let includeMinimized = "includeMinimizedWindows"
+        static let hideOverlays = "hideOverlayWindows"
         static let includeOffscreen = "includeOffscreenWindows"
         static let includeOtherScreens = "includeOtherScreens"
         static let thumbnailQuality = "thumbnailQuality"
@@ -133,7 +136,10 @@ final class AppSettings {
     private init() {}
 
     func registerDefaults() {
+        // `includeMinimized` is left out, see `splitOffscreenSettingIfNeeded`.
         defaults.register(defaults: [
+            Key.language: AppLanguage.system.rawValue,
+            Key.hideOverlays: false,
             Key.includeOffscreen: false,
             Key.includeOtherScreens: false,
             Key.thumbnailQuality: ThumbnailQuality.medium.rawValue,
@@ -160,6 +166,32 @@ final class AppSettings {
         ])
     }
 
+    var language: AppLanguage {
+        get { defaults.string(forKey: Key.language).flatMap(AppLanguage.init) ?? .system }
+        set {
+            // Also for the parts macOS provides, such as the file dialog; those
+            // follow at the next launch.
+            if newValue == .system {
+                defaults.removeObject(forKey: AppLanguage.systemKey)
+            } else {
+                defaults.set([newValue.rawValue], forKey: AppLanguage.systemKey)
+            }
+            set(Key.language, newValue.rawValue)
+        }
+    }
+
+    var includeMinimizedWindows: Bool {
+        get { defaults.bool(forKey: Key.includeMinimized) }
+        set { set(Key.includeMinimized, newValue) }
+    }
+
+    /// Click-through overlays, which some tools spread over the whole screen.
+    var hideOverlayWindows: Bool {
+        get { defaults.bool(forKey: Key.hideOverlays) }
+        set { set(Key.hideOverlays, newValue) }
+    }
+
+    /// Windows on other Spaces and of hidden applications.
     var includeOffscreenWindows: Bool {
         get { defaults.bool(forKey: Key.includeOffscreen) }
         set { set(Key.includeOffscreen, newValue) }
@@ -337,7 +369,10 @@ final class AppSettings {
     }
 
     func resetToDefaults() {
+        if language != .system { language = .system }
+        includeMinimizedWindows = false
         for key in [
+            Key.hideOverlays,
             Key.includeOffscreen,
             Key.includeOtherScreens,
             Key.thumbnailQuality,
@@ -391,6 +426,13 @@ final class AppSettings {
             count += 1
         }
         Log.info("Imported \(count) preferences from \(Self.legacyBundleID)")
+    }
+
+    /// Up to 2.0.0 one setting covered minimized windows and other Spaces.
+    /// Runs until the new setting has a value of its own.
+    func splitOffscreenSettingIfNeeded() {
+        guard defaults.object(forKey: Key.includeMinimized) == nil else { return }
+        defaults.set(includeOffscreenWindows, forKey: Key.includeMinimized)
     }
 
     private func set(_ key: String, _ value: Any) {

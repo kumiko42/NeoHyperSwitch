@@ -158,7 +158,7 @@ final class FocusTracker {
     /// user is still "in" the window next to them.
     private func switchableFocus(_ report: FocusedWindowObserver.Report) -> FocusHistory.Focus? {
         guard let id = report.windowID, let window = WindowServer.window(id) else { return nil }
-        var filter = makeFilter()
+        var filter = makeFilter(for: [window])
         guard filter.windowInfo(for: window, zIndex: 0) != nil else { return nil }
         return FocusHistory.Focus(windowID: id, pid: report.pid)
     }
@@ -169,20 +169,24 @@ final class FocusTracker {
 
     // MARK: - Window stack
 
-    private func makeFilter() -> WindowFilter {
-        WindowFilter(scope: WindowFilter.Scope(
+    private func makeFilter(for windows: [ServerWindow]) -> WindowFilter {
+        let scope = WindowFilter.Scope(
             // A window that is just being unminimized is not on screen yet.
+            includeMinimized: true,
             includeOffscreen: true,
             includeAllWindows: settings.includeAllWindows,
+            hideOverlays: settings.hideOverlayWindows,
             excludedBundleIDs: settings.excludedBundleIDs
-        ))
+        )
+        return WindowFilter(scope: scope, for: windows)
     }
 
     /// Switchable windows on screen, front to back; only those of `pids` if
     /// given, which spares looking up every other application.
     private func windowsOnScreen(of pids: [pid_t]? = nil) -> [WindowInfo] {
-        var filter = makeFilter()
-        return WindowServer.windows(onScreenOnly: true).enumerated().compactMap { index, window in
+        let windows = WindowServer.windows(onScreenOnly: true)
+        var filter = makeFilter(for: windows)
+        return windows.enumerated().compactMap { index, window in
             guard pids?.contains(window.pid) ?? true else { return nil }
             return filter.windowInfo(for: window, zIndex: index)
         }
