@@ -41,20 +41,15 @@ If you want lots of options, [AltTab](https://github.com/lwouis/alt-tab-macos) s
 
 ## Install
 
-Requires macOS 14 or later. For now you build it yourself. Install Apple’s command line tools first (`xcode-select --install`), then:
+Requires macOS 14 or later, on Apple silicon or Intel.
 
-```bash
-git clone https://github.com/kumiko42/spk-mac-neohyperswitch.git
-cd spk-mac-neohyperswitch
-make install
-```
+1. Get `NeoHyperSwitch-….zip` from the [download page](https://github.com/kumiko42/spk-mac-neohyperswitch/releases/latest), unzip it and drag the app into Applications.
+2. macOS blocks the first launch because the app is not notarized by Apple. Go to System Settings → Privacy & Security and click **Open Anyway**.
+3. Allow two permissions when asked:
+   - **Accessibility** takes over `⌘Tab` and switches windows. Required.
+   - **Screen Recording** makes the previews. Without it you see app icons instead.
 
-On first launch, allow two permissions when asked:
-
-- **Accessibility** takes over `⌘Tab` and switches windows. Required.
-- **Screen Recording** makes the previews. Without it you see app icons instead.
-
-> Version 1.0.0 under Releases is the old app from before the rename and has none of the above.
+To build it yourself, install Apple’s command line tools and run `make install`.
 
 ## Keys
 
@@ -63,10 +58,11 @@ On first launch, allow two permissions when asked:
 | Tap `⌘Tab` | Back to the last window |
 | Hold `⌘`, press `Tab` | Pick a window; let go of `⌘` to switch |
 | <code>⌘`</code> | Only the current app’s windows |
+| Type while picking | Jump to a window by its initials: `gc` is Google Chrome |
 | `Shift` while picking | One step back |
 | `Esc` | Cancel |
 
-Arrow keys, the mouse and typing to search work too. The interface comes in English, Chinese and Japanese. Everything is covered in the [guide](docs/GUIDE.en.md).
+Arrow keys and the mouse work too. The interface comes in English, Chinese and Japanese. Everything is covered in the [guide](docs/GUIDE.en.md).
 
 ## More
 

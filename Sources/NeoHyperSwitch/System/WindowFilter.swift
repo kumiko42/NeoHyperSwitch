@@ -17,6 +17,9 @@ struct WindowFilter {
         /// Leave out click-through overlays.
         var hideOverlays = false
         var excludedBundleIDs: Set<String> = []
+        /// Also accept off-screen windows for which there is no reason, such
+        /// as one that is just about to appear.
+        var includeUnexplained = false
     }
 
     private static let systemBundleIDs: Set<String> = [
@@ -45,12 +48,18 @@ struct WindowFilter {
     private let ownWindowNumbers: Set<Int>
     /// nil if the system does not tell.
     private let flags: [CGWindowID: WindowFlags]?
+    /// The Spaces shown now, where an open window would be on screen. nil if
+    /// that does not hold: Stage Manager puts open windows aside.
+    private let visibleSpaces: Set<UInt64>?
     /// Processes that are not applications but own windows, often many.
     private var otherPIDs: Set<pid_t> = []
 
     init(scope: Scope, for windows: [ServerWindow]) {
         self.scope = scope
         flags = SkyLight.windowFlags(of: windows.filter { Layer.switchable.contains($0.layer) }.map(\.id))
+        visibleSpaces = scope.includeOffscreen && !scope.includeUnexplained && !Self.usesStageManager
+            ? SkyLight.visibleSpaces()
+            : nil
         ownWindowNumbers = scope.includeAllWindows
             ? Set(NSApp.windows.filter { $0.isVisible && $0.level == .normal }.map(\.windowNumber))
             : []
@@ -73,7 +82,7 @@ struct WindowFilter {
            Self.systemBundleIDs.contains(bundleID) || scope.excludedBundleIDs.contains(bundleID) {
             return nil
         }
-        guard isAllowed(window, policy: application.activationPolicy) else { return nil }
+        guard isAllowed(window, policy: application.activationPolicy), isOpenSomewhere(window) else { return nil }
 
         return WindowInfo(
             id: window.id,
@@ -118,6 +127,21 @@ struct WindowFilter {
         // Without flags the two kinds look the same; either option shows both.
         guard flags != nil else { return scope.includeMinimized || scope.includeOffscreen }
         return isMinimized(window) ? scope.includeMinimized : scope.includeOffscreen
+    }
+
+    /// Applications keep many windows around that are closed or were never
+    /// shown. An off-screen window is worth listing only if it is minimized,
+    /// hidden together with its application, or on another Space.
+    private func isOpenSomewhere(_ window: ServerWindow) -> Bool {
+        if window.isOnScreen || scope.includeUnexplained || isMinimized(window) { return true }
+        guard let flags = flags?[window.id], !flags.contains(.hiddenWithApp),
+              let spaces = SkyLight.spaces(of: window.id)
+        else { return true }
+        return !spaces.isEmpty && (visibleSpaces.map(spaces.isDisjoint) ?? true)
+    }
+
+    private static var usesStageManager: Bool {
+        UserDefaults(suiteName: "com.apple.WindowManager")?.bool(forKey: "GloballyEnabled") == true
     }
 
     private func isMinimized(_ window: ServerWindow) -> Bool {

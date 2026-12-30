@@ -114,6 +114,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         )
         aboutItem.target = self
         menu.addItem(aboutItem)
+        let updatesItem = NSMenuItem(title: tr("Check for Updates…"), action: #selector(updatesAction), keyEquivalent: "")
+        updatesItem.target = self
+        menu.addItem(updatesItem)
 
         let quitItem = NSMenuItem(
             title: tr("Quit NeoHyperSwitch"),
@@ -188,6 +191,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
                 string: AboutPreferencesPane.descriptionText
             )
         ])
+    }
+
+    @objc private func updatesAction() {
+        ProjectPage.latestRelease.open()
     }
 
     @objc private func quitAction() {

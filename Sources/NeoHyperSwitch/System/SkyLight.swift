@@ -10,6 +10,9 @@ struct WindowFlags: OptionSet {
     /// invisible overlay, not a window to work in.
     static let clickThrough = WindowFlags(rawValue: 1 << 9)
     static let minimized = WindowFlags(rawValue: 1 << 60)
+    /// Off screen because its application is hidden (⌘H). Windows that were
+    /// closed or never shown do not have it.
+    static let hiddenWithApp = WindowFlags(rawValue: 1 << 39)
 }
 
 /// Thin, optional bindings to the private SkyLight (WindowServer client)
@@ -113,6 +116,40 @@ enum SkyLight {
         }
         return flags
     }
+
+    // MARK: - Spaces
+
+    private typealias CopySpacesForWindows = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+    private typealias CopyManagedDisplaySpaces = @convention(c) (Int32) -> Unmanaged<CFArray>?
+
+    private static let copySpacesForWindows = symbol("SLSCopySpacesForWindows", as: CopySpacesForWindows.self)
+    private static let copyManagedDisplaySpaces = symbol(
+        "SLSCopyManagedDisplaySpaces", as: CopyManagedDisplaySpaces.self
+    )
+
+    /// The Space each display shows now, or nil if the system does not tell.
+    static func visibleSpaces() -> Set<UInt64>? {
+        guard let mainConnectionID, let copyManagedDisplaySpaces,
+              let displays = copyManagedDisplaySpaces(mainConnectionID())?.takeRetainedValue() as? [[String: Any]]
+        else { return nil }
+        let current = displays.compactMap { display in
+            ((display["Current Space"] as? [String: Any])?["id64"] as? NSNumber)?.uint64Value
+        }
+        return current.isEmpty ? nil : Set(current)
+    }
+
+    /// The Spaces a window is on; empty if it was never shown.
+    static func spaces(of id: CGWindowID) -> Set<UInt64>? {
+        guard let mainConnectionID, let copySpacesForWindows,
+              let spaces = copySpacesForWindows(
+                  mainConnectionID(), allSpaces, [NSNumber(value: id)] as CFArray
+              )?.takeRetainedValue() as? [NSNumber]
+        else { return nil }
+        return Set(spaces.map(\.uint64Value))
+    }
+
+    /// `kCGSAllSpacesMask`
+    private static let allSpaces: Int32 = 7
 
     // MARK: - Key window
 

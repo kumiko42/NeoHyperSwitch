@@ -35,10 +35,6 @@ enum Permissions {
         CGPreflightListenEventAccess()
     }
 
-    static var eventTapLikelyWorks: Bool {
-        accessibility
-    }
-
     static func requestAccessibility() {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)

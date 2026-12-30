@@ -29,6 +29,8 @@ final class HotKeyTap: @unchecked Sendable {
     private var consumedKeyCodes: [Int64: TimeInterval] = [:]
     private var pendingOpeningKeys: [KeyEventData] = []
     private var shiftDown = false
+    /// The modifiers of the shortcut that opened the switcher.
+    private var heldModifiers: CGEventFlags = .maskCommand
     private var configuration = HotKeyConfiguration.default
 
     var onCmdTab: (@Sendable (Bool, Bool) -> Void)?
@@ -215,7 +217,6 @@ final class HotKeyTap: @unchecked Sendable {
         case .keyDown:
             let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
             let flags = event.flags
-            let command = flags.contains(.maskCommand)
             let shift = flags.contains(.maskShift)
 
             if !interactive {
@@ -226,7 +227,7 @@ final class HotKeyTap: @unchecked Sendable {
                        flags: flags,
                        requiredModifiers: configuration.allWindowsModifiers
                    ) {
-                    beginOpening()
+                    beginOpening(with: configuration.allWindowsModifiers)
                     recordConsumedKey(keyCode)
                     DispatchQueue.main.async { [weak self] in
                         self?.onCmdTab?(shift, false)
@@ -240,7 +241,7 @@ final class HotKeyTap: @unchecked Sendable {
                        flags: flags,
                        requiredModifiers: configuration.currentAppModifiers
                    ) {
-                    beginOpening()
+                    beginOpening(with: configuration.currentAppModifiers)
                     recordConsumedKey(keyCode)
                     DispatchQueue.main.async { [weak self] in
                         self?.onCmdTab?(shift, true)
@@ -251,14 +252,7 @@ final class HotKeyTap: @unchecked Sendable {
             }
 
             recordConsumedKey(keyCode)
-            let data = KeyEventData(
-                keyCode: keyCode,
-                characters: characters(from: event),
-                hasCommand: command,
-                hasShift: shift,
-                hasControl: flags.contains(.maskControl),
-                hasOption: flags.contains(.maskAlternate)
-            )
+            let data = KeyEventData(keyCode: keyCode, modifiers: flags)
             if open {
                 DispatchQueue.main.async { [weak self] in
                     self?.onKeyDown?(data)
@@ -292,6 +286,7 @@ final class HotKeyTap: @unchecked Sendable {
                 shiftDown = shift
             }
             let interactiveNow = switcherOpen || opening
+            let heldModifiers = self.heldModifiers
             lock.unlock()
 
             if interactiveNow && shiftChanged {
@@ -300,7 +295,7 @@ final class HotKeyTap: @unchecked Sendable {
                 }
             }
 
-            if interactiveNow && !event.flags.contains(.maskCommand) {
+            if interactiveNow && !event.flags.contains(heldModifiers) {
                 DispatchQueue.main.async { [weak self] in
                     self?.onCommandReleased?()
                 }
@@ -323,9 +318,10 @@ final class HotKeyTap: @unchecked Sendable {
         return flags.intersection(relevant) == requiredModifiers
     }
 
-    private func beginOpening() {
+    private func beginOpening(with modifiers: CGEventFlags) {
         let generation = UUID()
         lock.lock()
+        heldModifiers = modifiers
         opening = true
         openingGeneration = generation
         pendingOpeningKeys.removeAll()
@@ -357,18 +353,6 @@ final class HotKeyTap: @unchecked Sendable {
         let consumedAt = consumedKeyCodes.removeValue(forKey: keyCode)
         lock.unlock()
         return consumedAt != nil
-    }
-
-    private func characters(from event: CGEvent) -> String {
-        var length = 0
-        var buffer = [UniChar](repeating: 0, count: 16)
-        event.keyboardGetUnicodeString(
-            maxStringLength: buffer.count,
-            actualStringLength: &length,
-            unicodeString: &buffer
-        )
-        guard length > 0 else { return "" }
-        return String(utf16CodeUnits: buffer, count: min(length, buffer.count))
     }
 }
 

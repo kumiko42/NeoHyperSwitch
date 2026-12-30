@@ -34,7 +34,7 @@ make install
 ```bash
 make build   # 等同于 ./build.sh
 make debug   # 只执行 swift build（debug），不组装 .app
-make test    # 运行单元测试（窗口次序、预览布局、界面翻译），不需要系统权限
+make test    # 运行单元测试（窗口次序、打字查找、预览布局、界面翻译），不需要系统权限
 make self-test    # 构建并运行 --self-test，输出 ~/Library/Logs/NeoHyperSwitch/self-test.log
 make switch-test  # 构建并在最近两个窗口间真实切换几次，检查结果（约 6 秒，期间不要操作键盘）
 make icon    # 重新生成 Resources/NeoHyperSwitch.icns

@@ -25,7 +25,8 @@ final class SwitcherController {
     private var windows: [WindowInfo] { snapshot.windows }
     private var images: [CGWindowID: NSImage] = [:]
     private var selectedIndex = 0
-    private var searchBuffer = ""
+    /// Created with the first letter typed in a session.
+    private var search: WindowSearch?
     /// A session is in progress (pending or visible).
     private var isOpen = false
     /// The panel is actually on screen.
@@ -35,9 +36,13 @@ final class SwitcherController {
     private var sessionScreen: NSScreen?
     private var sessionStartedAt: TimeInterval = 0
     private var commitOnCommandRelease = false
+    /// The modifier that keeps this session open: ⌘ unless configured
+    /// otherwise, none if the switcher was opened from the menu or by URL.
+    private var heldModifiers: CGEventFlags = []
     private var commandReleaseTimer: Timer?
     private var shiftRepeatTimer: Timer?
     private var prefetchWorkItem: DispatchWorkItem?
+    private var focusCaptureWorkItem: DispatchWorkItem?
     private var globalClickMonitor: Any?
     private var lastShiftStepTime: TimeInterval = 0
     private var suppressShiftStepUntil: TimeInterval = 0
@@ -121,18 +126,44 @@ final class SwitcherController {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
+    /// Captures the window the user has just moved to. Some applications can
+    /// only be captured while nothing covers them.
+    func focusDidChange() {
+        captureCurrentWindow(after: 1, isRetry: false)
+    }
+
+    /// Tries once more if there is still no preview: a window that was covered
+    /// may take a moment to draw again.
+    private func captureCurrentWindow(after delay: TimeInterval, isRetry: Bool) {
+        focusCaptureWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.isOpen, Permissions.screenRecording else { return }
+                let snapshot = WindowEnumerator.snapshot(.fromSettings(screenFrame: nil), focusTracker: self.focusTracker)
+                guard let current = snapshot.windows.first(where: { $0.id == snapshot.currentID }) else { return }
+                if isRetry, self.thumbnailService.cachedImage(for: current.id) != nil { return }
+                self.thumbnailService.prepare(windows: [current])
+                if !isRetry { self.captureCurrentWindow(after: 2, isRetry: true) }
+            }
+        }
+        focusCaptureWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
     func showProgrammatically() {
-        show(backwards: false, currentAppOnly: false, commitOnCommandRelease: false, revealDelay: 0)
+        show(backwards: false, currentAppOnly: false, heldModifiers: [], revealDelay: 0)
     }
 
     func handleCmdTab(backwards: Bool, currentApp: Bool) {
         if isOpen {
             move(by: backwards ? -1 : 1)
         } else {
+            let settings = AppSettings.shared
+            let modifiers = currentApp ? settings.currentAppModifiers : settings.allWindowsModifiers
             show(
                 backwards: backwards,
                 currentAppOnly: currentApp,
-                commitOnCommandRelease: true,
+                heldModifiers: CGEventFlags(rawValue: UInt64(modifiers)),
                 revealDelay: Double(AppSettings.shared.showDelayMS) / 1000
             )
         }
@@ -141,45 +172,28 @@ final class SwitcherController {
     func handleKeyDown(_ data: KeyEventData) {
         guard isOpen else { return }
 
-        // Tab/⌘` keep cycling invisibly while the reveal delay runs; any other
-        // navigation or search key means the user wants to see the panel.
-        let hasModifier = data.hasCommand || data.hasControl || data.hasOption
-        let isCurrentAppKey = hasModifier && data.keyCode == AppSettings.shared.currentAppKeyCode
+        // The shortcut's own modifier is held all the time and means nothing.
+        // Anything with another one is not for us, but is still swallowed: it
+        // should not reach the application behind the switcher.
+        let shortcutKeys: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate]
+        let modifiers = data.modifiers.intersection(shortcutKeys)
+        let isCurrentAppKey = !modifiers.isEmpty && data.keyCode == AppSettings.shared.currentAppKeyCode
         let isCycleKey = data.keyCode == KeyCode.tab || isCurrentAppKey
-        let isCommitOrCancel = data.keyCode == KeyCode.escape
-            || data.keyCode == KeyCode.returnKey
-            || data.keyCode == KeyCode.keypadEnter
+
+        // Cycling goes on invisibly while the reveal delay runs; any other
+        // navigation or search key means the user wants to see the panel.
+        let isCommitOrCancel = [KeyCode.escape, KeyCode.returnKey, KeyCode.keypadEnter].contains(data.keyCode)
         if !isPanelVisible, !isCycleKey, !isCommitOrCancel {
             revealPanel()
         }
 
-        if isCurrentAppKey {
-            // Repeating ⌘` (or the configured modifier + `) cycles, exactly
-            // like repeating ⌘Tab, including the Shift setting and debounce.
-            handleTabKey(backwards: data.hasShift)
-            return
-        }
-
-        if data.hasCommand {
-            if data.keyCode == KeyCode.tab {
-                handleTabKey(backwards: data.hasShift)
-            } else if data.keyCode == KeyCode.escape {
-                cancel()
-            } else if !data.hasControl, !data.hasOption {
-                appendSearchCharacters(data.characters)
-            }
-            // Other Command shortcuts are deliberately swallowed while the
-            // switcher is open; they should not reach the background app.
-            return
-        }
-
         switch data.keyCode {
+        case _ where isCycleKey:
+            handleTabKey(backwards: data.hasShift)
         case KeyCode.escape:
             cancel()
         case KeyCode.returnKey, KeyCode.keypadEnter:
             commit(index: selectedIndex)
-        case KeyCode.tab:
-            handleTabKey(backwards: data.hasShift)
         case KeyCode.leftArrow:
             move(by: -1)
         case KeyCode.rightArrow:
@@ -189,26 +203,25 @@ final class SwitcherController {
         case KeyCode.downArrow:
             moveVertically(down: true)
         case KeyCode.delete:
-            guard !searchBuffer.isEmpty else { return }
-            searchBuffer.removeLast()
-            selectFirstSearchMatch()
+            selectSearchResult { $0.deleteLast(at: $2) }
         default:
-            guard !data.hasControl, !data.hasOption else { return }
-            appendSearchCharacters(data.characters)
+            guard modifiers.isSubset(of: heldModifiers) else { return }
+            let text = KeyboardLayout.text(for: data.keyCode, shift: data.hasShift)
+            guard text.contains(where: { $0.isLetter || $0.isNumber }) else { return }
+            if !selectSearchResult({ $0.type(text, selected: $1, at: $2) }) { NSSound.beep() }
         }
     }
 
-    private func appendSearchCharacters(_ text: String) {
-        guard !text.isEmpty else { return }
-        let printable = String(
-            text.unicodeScalars.filter { scalar in
-                !CharacterSet.controlCharacters.contains(scalar)
-            }
-        )
-        guard !printable.isEmpty else { return }
-        guard searchBuffer.count < 64 else { return }
-        searchBuffer.append(printable)
-        selectFirstSearchMatch()
+    /// Typing is silent: it jumps to the best match without a search field.
+    @discardableResult
+    private func selectSearchResult(_ find: (inout WindowSearch, Int, TimeInterval) -> Int?) -> Bool {
+        var search = self.search ?? WindowSearch(windows: windows, currentID: snapshot.currentID)
+        let result = find(&search, selectedIndex, ProcessInfo.processInfo.systemUptime)
+        self.search = search
+        guard let result else { return false }
+        selectedIndex = result
+        view.selectFromKeyboard(index: result)
+        return true
     }
 
     func handleCommandReleased() {
@@ -301,7 +314,7 @@ final class SwitcherController {
     private func show(
         backwards: Bool,
         currentAppOnly: Bool,
-        commitOnCommandRelease: Bool,
+        heldModifiers: CGEventFlags,
         revealDelay: TimeInterval
     ) {
         guard !isOpen else { return }
@@ -330,9 +343,10 @@ final class SwitcherController {
         }
 
         self.snapshot = snapshot
-        searchBuffer = ""
+        search = nil
         selectedIndex = snapshot.initialIndex(backwards: backwards)
-        self.commitOnCommandRelease = commitOnCommandRelease
+        self.heldModifiers = heldModifiers
+        commitOnCommandRelease = !heldModifiers.isEmpty
 
         images.removeAll(keepingCapacity: true)
 
@@ -439,7 +453,7 @@ final class SwitcherController {
         stopCommandReleaseMonitor()
         // Primary path is the flagsChanged event from the event tap. This
         // timer is a safety net for two real-world cases:
-        //  - the user releases Command before the panel finished opening;
+        //  - the user releases the modifier before the panel finished opening;
         //  - macOS drops the flagsChanged event while the tap is re-enabled.
         let timer = Timer(timeInterval: 0.02, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -449,7 +463,7 @@ final class SwitcherController {
                     return
                 }
                 let flags = CGEventSource.flagsState(.combinedSessionState)
-                if !flags.contains(.maskCommand) {
+                if !flags.contains(self.heldModifiers) {
                     self.stopCommandReleaseMonitor()
                     self.commit(index: nil)
                 }
@@ -499,7 +513,7 @@ final class SwitcherController {
         view.endSession()
         snapshot = WindowSnapshot()
         images.removeAll(keepingCapacity: true)
-        searchBuffer = ""
+        search = nil
         selectedIndex = 0
     }
 
@@ -541,23 +555,6 @@ final class SwitcherController {
         guard isOpen, !windows.isEmpty else { return }
         selectedIndex = view.verticalNeighbor(of: selectedIndex, down: down)
         view.selectFromKeyboard(index: selectedIndex)
-    }
-
-    /// Type-to-search in the original switcher is silent: it jumps to the
-    /// first matching window without adding a search field to the bar.
-    private func selectFirstSearchMatch() {
-        guard isOpen, !searchBuffer.isEmpty else { return }
-        let needle = searchBuffer
-        guard let index = windows.firstIndex(where: { window in
-            window.title.localizedCaseInsensitiveContains(needle)
-                || window.appName.localizedCaseInsensitiveContains(needle)
-                || (window.bundleID?.localizedCaseInsensitiveContains(needle) ?? false)
-        }) else {
-            NSSound.beep()
-            return
-        }
-        selectedIndex = index
-        view.selectFromKeyboard(index: index)
     }
 
     private func commit(index: Int?) {

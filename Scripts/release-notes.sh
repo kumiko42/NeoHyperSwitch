@@ -23,6 +23,10 @@ cat <<EOF
 2. 第一次打开会被 macOS 拦下，因为应用没有经过苹果公证。到“系统设置 → 隐私与安全性”，点“仍要打开”。
 3. 按提示允许“辅助功能”和“屏幕录制”。以后更新不用重新授权。
 
-需要 macOS 14 或更新版本。
+需要 macOS 14 或更新版本，Apple 芯片和 Intel 都能用。
+
+**English:** unzip, drag the app into Applications, then allow it under System Settings → Privacy & Security → Open Anyway. See the [README](https://github.com/kumiko42/spk-mac-neohyperswitch/blob/main/README.en.md).
+
+**日本語:** 展開したアプリを「アプリケーション」に入れ、「システム設定 → プライバシーとセキュリティ」で「このまま開く」を押します。[README](https://github.com/kumiko42/spk-mac-neohyperswitch/blob/main/README.ja.md)
 $CHANGES
 EOF

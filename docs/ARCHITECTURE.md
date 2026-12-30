@@ -18,7 +18,7 @@ application.setActivationPolicy(.accessory)
 application.run()
 ```
 
-`Resources/Info.plist` 中 `LSUIElement` 为 `true`，bundle ID 为 `io.github.kumiko42.neohyperswitch`，版本 2.0.0（build 200），`NSAppSleepDisabled` 为 `true`。应用默认只有菜单栏图标，可在设置中改为同时显示 Dock 图标。URL scheme 同时声明 `neohyperswitch` 和旧版 `hyperswitch-ng`。
+`Resources/Info.plist` 中 `LSUIElement` 为 `true`，bundle ID 为 `io.github.kumiko42.neohyperswitch`，`NSAppSleepDisabled` 为 `true`。应用默认只有菜单栏图标，可在设置中改为同时显示 Dock 图标。URL scheme 同时声明 `neohyperswitch` 和旧版 `hyperswitch-ng`。
 
 `AppDelegate` 是装配层，负责：
 
@@ -61,7 +61,7 @@ CGEventTap（独立线程，.userInteractive）
 - 关闭时只拦截配置匹配的 `⌘Tab`（或当前应用快捷键），返回 `nil` 吞掉并通知 `onCmdTab(shift, currentApp)`；其他按键放行。修饰键可配置为 Command / Control / Option，键固定为 Tab；当前应用键默认是 keyCode 50（Tab 上方的 `` ` ``）。
 - 打开时所有 `keyDown` 转成 `KeyEventData` 并吞掉，包括其他 `⌘` 组合键；匹配的 `keyUp` 也会在关闭后短暂吞掉，避免孤立抬键事件进入后台应用。
 - 启动/打开有一个短 `opening` 窗口：tap 在面板真正打开前就吞掉按键并排队（最多 16 个），`setSwitcherOpen(true)` 时再回放到主线程，避免按键泄漏到后台应用。
-- `flagsChanged` 检测 Shift 变化并通知 `onShiftChanged`；检测到 Command 松开时调用 `onCommandReleased`，是否提交由 `SwitcherController` 的 `commitOnCommandRelease` 决定。
+- `flagsChanged` 检测 Shift 变化并通知 `onShiftChanged`；打开面板的那个修饰键松开时调用 `onCommandReleased`，是否提交由 `SwitcherController` 的 `commitOnCommandRelease` 决定。
 - `.tapDisabledByTimeout` 自动重新启用；`.tapDisabledByUserInput` 只在 `AXIsProcessTrusted()` 为真时重新启用，否则停止并通知 `onTapUnavailable`，避免系统输入卡死。应用在系统唤醒或会话激活时重启 tap，退出时停止。
 
 事件 tap 需要辅助功能或输入监控权限。平时应用不关闭系统 symbolic hotkey，只靠 tap 吞掉 `⌘Tab`。
@@ -82,7 +82,7 @@ Secure Input 释放、`applicationWillTerminate`、SIGTERM / SIGINT / SIGHUP 时
 - **pending**：窗口列表已枚举、选中项已确定、面板已按目标屏幕完成布局并准备好缩略图请求，但面板还没有上屏，用户看不到任何东西。
 - **visible**：`revealPanel()` 已调用，面板上屏，鼠标悬停和点击才开始生效。
 
-`isOpen` 表示会话存在（pending 或 visible），`isPanelVisible` 表示面板已经上屏。`show(backwards:currentAppOnly:commitOnCommandRelease:revealDelay:)` 的顺序：
+`isOpen` 表示会话存在（pending 或 visible），`isPanelVisible` 表示面板已经上屏。`show(backwards:currentAppOnly:heldModifiers:revealDelay:)` 的顺序：
 
 1. 根据设置选择屏幕（Active/Main），把 `NSScreen` 的 Cocoa frame 转成 Quartz 坐标；同步调用 `WindowEnumerator.snapshot(.fromSettings(...))`。
 2. `currentAppOnly` 时只保留前台应用的窗口；空列表 beep 并返回；否则保存 `WindowSnapshot`，选中项由 `initialIndex(backwards:)` 决定：上一个使用的窗口，反向打开选最后一个。
@@ -96,10 +96,10 @@ Secure Input 释放、`applicationWillTerminate`、SIGTERM / SIGINT / SIGHUP 时
 按键行为集中在 `handleKeyDown`：
 
 - 面板尚未显示时，`Tab` 和 `⌘` + 反引号键属于“静默循环键”，只移动选择，不揭示面板；方向键、可打印字符、`Backspace` 会先 `revealPanel()`。`Esc` 和 `Return` 属于提交/取消键，不强制揭示。
-- 带 Command：`Tab` 前后移动，当前应用键（`` ` ``）前后移动，`Esc` 取消，其他非 Control/Option 的可打印字符进入静默搜索；其他 Command 组合键被吞掉。
-- 不带 Command：`Esc` 取消，`Return` / 小键盘 Enter 提交，`Tab` 前后移动，单独 Shift 后退并支持长按重复，`←` / `→` 移动一个卡片，`↑` / `↓` 按网格行移动（`SwitcherView.verticalNeighbor(of:down:)`，到头时回到另一端同一列，最后一行不满时取最后一个），Delete 删除搜索字符。
-- 输入字符追加到最多 64 个字符的 `searchBuffer`，并静默跳到第一个匹配窗口（标题、应用名、bundle ID）；没有可见输入框，也没有过滤后的列表。
-- `commitOnCommandRelease` 只在快捷键打开时为 true。标志位变化由 tap 的 `flagsChanged` 主路径处理；另有一个 0.02 秒轮询作为安全网（延迟 0.12 秒启动），防止面板打开前或 tap 重启时丢失松键事件。
+- `Tab` 和当前应用键（`` ` ``）前后移动，`Esc` 取消，`Return` / 小键盘 Enter 提交，单独 Shift 后退并支持长按重复，`←` / `→` 移动一个卡片，`↑` / `↓` 按网格行移动（`SwitcherView.verticalNeighbor(of:down:)`，到头时回到另一端同一列，最后一行不满时取最后一个）。
+- 字母和数字进入打字查找。除了打开面板的修饰键，还按着别的修饰键时不算，但仍然吞掉。`KeyboardLayout` 把 keyCode 换成字母，不用事件自带的字符，否则按着 `⌥` 或开着中文输入法时会得到别的字符。
+- `WindowSearch` 决定跳到哪个窗口：应用名开头或首字母 → 应用名里的词 → 标题开头 → 标题里的词 → bundle ID 中开发者之后的部分。中文用系统的 `CFStringTransform` 转成拼音，每个字算一个词。一串字母能匹配时，它的每个前缀也能匹配，否则逐字输入会卡在半路。没有可见输入框，也没有过滤后的列表。
+- `heldModifiers` 是打开面板的快捷键的修饰键，松开它就提交；从菜单或 URL 打开时为空，不会自动提交。标志位变化由 tap 的 `flagsChanged` 主路径处理；另有一个 0.02 秒轮询作为安全网（延迟 0.12 秒启动），防止面板打开前或 tap 重启时丢失松键事件。
 - `commit` 不再有激活延迟：先 `close()`（停止轮询、取消 reveal、隐藏面板、结束会话 activity），用 `FocusTracker.recordSwitch` 记下目标，然后立即调用 `WindowActivator.activate(target)`；本应用自己的窗口走 `WindowPresenter.bringToFront`。切换后 1.2 秒再预取一次缩略图。
 
 `close()` 会取消 `revealWorkItem`，所以 pending 阶段释放 `⌘` 不会先显示再隐藏；面板从未上屏，提交路径与普通提交相同。
@@ -124,6 +124,7 @@ Secure Input 释放、`applicationWillTerminate`、SIGTERM / SIGINT / SIGHUP 时
 - `activationPolicy == .regular`：正常接受。
 - `activationPolicy == .accessory`：保留菜单栏应用的真实窗口；离屏、无标题的辅助窗口直接丢弃（常见 500×500），无论是否开启 Mission Control 模式。
 - `activationPolicy == .prohibited`：后台代理和 XPC 服务，例如打开/保存面板服务。只有 `includeAllWindows` 为真、窗口在屏幕上且至少 160×100 时才接受。
+- 离屏窗口：应用会留着许多已关闭或从未显示的窗口。只有最小化的、随应用隐藏的、在其他 Space 上的才列出（`isOpenSomewhere`，用 `SLSCopySpacesForWindows` 查询所在 Space）。台前调度会把打开的窗口收到一旁，开启时只排除从未显示过的。`FocusTracker` 不做这项过滤，因为刚要出现的窗口也还不在屏幕上。
 - 内置排除列表始终生效：Dock、Control Center、Notification Center、WindowManager、SystemUIServer、wallpaper agent、Spotlight、loginwindow、`com.apple.TextInputUI.xpc.CursorUIViewService`、`com.apple.SafariPlatformSupport.Helper`。
 
 ### 次序
@@ -154,7 +155,7 @@ AX 报告带有发生时间：解析窗口需要一次跨进程往返，用户�
 
 ## 4. 界面：自动换行的预览网格
 
-`SwitcherPanel` 是无边框非激活 `NSPanel`：`.borderless + .nonactivatingPanel`，`canBecomeKey` / `canBecomeMain` 为 `false`；层级 `.popUpMenu`，加入所有 Space 并支持全屏辅助窗口；透明、无系统阴影；直接设置 `alphaValue = 1`，不使用 `NSAnimationContext` 做显示，避免 accessory app 的后台 animator 把面板留在 alpha 0。它设置 `sharingType = .none`，因此默认不会出现在系统截图/屏幕共享画面中；`--ui-test` 通过视图渲染生成面板截图。隐藏动画可选 None / Fade，Fade 带 0.2 秒兜底 `orderOut`。
+`SwitcherPanel` 是无边框非激活 `NSPanel`：`.borderless + .nonactivatingPanel`，`canBecomeKey` / `canBecomeMain` 为 `false`；层级 `.popUpMenu`，加入所有 Space 并支持全屏辅助窗口；透明、无系统阴影；直接设置 `alphaValue = 1`，不使用 `NSAnimationContext` 做显示，避免 accessory app 的后台 animator 把面板留在 alpha 0。它设置 `sharingType = .none`，但较新的 macOS 不保证遵守；`--ui-test` 通过视图渲染生成面板截图。隐藏动画可选 None / Fade，Fade 带 0.2 秒兜底 `orderOut`。
 
 `prepare(on:)` 只做尺寸和 alpha 准备，`reveal()` 才调用 `displayIfNeeded()` + `orderFrontRegardless()`。这样 pending 阶段不会触发窗口表面首次合成。
 
@@ -187,7 +188,11 @@ AX 报告带有发生时间：解析窗口需要一次跨进程往返，用户�
 3. `pumpLocked` 在 `activeCaptures < 4` 时取 pending，为每个请求分配 token；屏幕上的窗口 5 秒、离屏窗口 2 秒超时。
 4. 用 `SCScreenshotManager.captureImage` 抓图；宽度取质量上限和 `max(320, 窗口宽 × backingScale)` 的较小值，高度按宽高比；关闭光标和阴影，像素格式 BGRA。
 5. 回调进入状态队列，`finishCaptureLocked` 先校验 token；超时先保留槽位，10 秒后仍无回调才释放槽位并重新调度，迟到回调由 token 丢弃。
-6. 成功且不是离屏近空白帧时写入缓存并回调；离屏近空白帧丢弃并显示应用图标占位；失败只记录日志，权限错误则停止队列。
+6. 成功且不是近空白帧时写入缓存并回调。近空白帧一律丢弃，不覆盖已有的预览：Steam 这类应用被挡住时停止绘制，系统会返回全黑的图。失败只记录日志，权限错误则停止队列。
+
+因为有些应用只有露在外面时才抓得到，焦点每次移动 1 秒后都会补抓一次当前窗口，还是没有预览就在 2 秒后再试一次（`SwitcherController.focusDidChange`，只抓这一个）。
+
+`AppIconCache` 负责图标。`Steam Helper` 这类辅助进程自己没有图标，就沿路径向上找它所属的应用；外层包的名字不一定以 `.app` 结尾，所以按 `Info.plist` 里有没有图标判断。
 
 `resetAfterPermissionChange()` 递增 context generation，清空内容列表、缓存、pending、in-flight、token 和超时计数。修改缩略图质量或尺寸会清空缓存，因为像素尺寸变了。
 
@@ -205,7 +210,7 @@ AX 报告带有发生时间：解析窗口需要一次跨进程往返，用户�
 
 `SkyLight` 的所有符号都在运行时用 `dlsym` 解析：`setFrontProcess`、`postEventRecord`、`getProcessForPID` 任一缺失，`isAvailable` 为 false，激活自动走公开路径。`--self-test` 会报告 `SkyLight fast activation available`。私有 API 随 macOS 版本变化是已知风险，但不会导致应用无法切换。
 
-`SkyLight.windowFlags(of:)` 一次查询所有候选窗口的系统标记：bit 60 是最小化，bit 9 是点击穿透（`ignoresMouseEvents`）。`CGWindowList` 不提供这两项，AX 能查到最小化但不能放在打开路径上。约 15 个屏幕上的窗口耗时约 0.1 ms。查不到时 `WindowFilter` 不区分最小化和其他离屏窗口，任一选项打开就都列出。最小化窗口永远排在最后；点击穿透的窗口算作浮动窗口，不会成为“当前窗口”。
+`SkyLight.windowFlags(of:)` 一次查询所有候选窗口的系统标记：bit 60 是最小化，bit 39 是随应用一起被 `⌘H` 隐藏，bit 9 是点击穿透（`ignoresMouseEvents`）。`CGWindowList` 不提供这两项，AX 能查到最小化但不能放在打开路径上。约 15 个屏幕上的窗口耗时约 0.1 ms。查不到时 `WindowFilter` 不区分最小化和其他离屏窗口，任一选项打开就都列出。最小化窗口永远排在最后；点击穿透的窗口算作浮动窗口，不会成为“当前窗口”。
 
 本应用自己的窗口（Preferences / Setup）不交给 `WindowActivator`：`WindowPresenter.bringToFront` 先插入 `.moveToActiveSpace` 并移除 `.canJoinAllSpaces`，必要时居中或取消最小化，然后 `NSApp.unhide`、`NSApp.activate(ignoringOtherApps:)`、`makeKeyAndOrderFront` 和 `orderFrontRegardless`，下一轮 run loop 再补一次 key。`applicationShouldHandleReopen` 在应用已运行时通过这条路径显示 Preferences，是菜单栏和 Dock 图标都隐藏时的入口。
 
@@ -268,6 +273,7 @@ Sources/NeoHyperSwitch/
     main.swift                 创建 NSApplication / AppDelegate，设置 .accessory
     AppDelegate.swift          装配服务、菜单栏、URL、登录项、诊断分流、reopen
     AppSettings.swift          UserDefaults 默认值、旧域迁移、恢复默认
+    ProjectPage.swift          项目主页、反馈、下载页的链接（用浏览器打开）
     SelfTest.swift             --self-test / --switch-test / --ui-test 诊断
   Ordering/
     FocusTracker.swift         接收系统事件，维护窗口使用顺序
@@ -275,13 +281,15 @@ Sources/NeoHyperSwitch/
     WindowOrdering.swift       排序方式、当前窗口、快速切换目标（纯逻辑，有单元测试）
     RecencyList.swift          有上限、不重复的最近使用列表
   Switcher/
-    SwitcherController.swift   pending → visible 状态机、键盘、搜索、提交
+    SwitcherController.swift   pending → visible 状态机、键盘、提交
+    WindowSearch.swift         打字查找：首字母、拼音、匹配次序（纯逻辑，有单元测试）
     ScreenLocator.swift        选择屏幕、Cocoa → Quartz 坐标
     SwitcherPanel.swift        非激活面板、prepare / reveal / hide
     SwitcherView.swift         自动换行网格、整行滚动、40ms 悬停轮询
     WindowCardView.swift       预览 + 标题、选中样式、应用图标占位
   System/
     HotKeyTap.swift            CGEventTap 线程、快捷键匹配、事件排队
+    KeyboardLayout.swift       按键 → 字母，与输入法无关
     SecureInputHotKeys.swift   Secure Input 期间的 Carbon 热键兜底、symbolic hotkey 开关
     WindowEnumerator.swift     WindowQuery；列表 → 过滤 → 次序
     WindowServer.swift         CGWindowList 的类型化包装
@@ -293,7 +301,7 @@ Sources/NeoHyperSwitch/
     SkyLight.swift             dlsym 私有 API：窗口前置、窗口标记（WindowFlags）
     ProcessPriority.swift      进程级 / 会话级 activity
     ThumbnailService.swift     ScreenCaptureKit 抓图、缓存、超时
-    AppIconCache.swift         应用图标缓存与预取
+    AppIconCache.swift         应用图标缓存；辅助进程取所属应用的图标
     Permissions.swift          权限预检、请求、打开系统设置
     Diagnostics.swift          OSLog、滚动文件日志、崩溃日志
   Localization/

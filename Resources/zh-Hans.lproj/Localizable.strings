@@ -21,6 +21,7 @@
 "Active Screen" = "当前屏幕";
 "Main Screen" = "主屏幕";
 "A quick ⌘Tab tap switches to the previous window immediately without drawing the switcher. Hold ⌘ longer than this to see all windows." = "轻点 ⌘Tab 会直接回到上一个窗口，不显示切换面板。按住 ⌘ 超过这个时间，才会列出所有窗口。";
+"While the switcher is open, keep holding ⌘ and type the first letters of an app or window to jump to it: “gc” finds Google Chrome. Chinese names match by pinyin, so “wx” finds 微信." = "切换面板打开后，继续按住 ⌘ 直接打字母，就会跳到对应的窗口：“gc”找到 Google Chrome。中文按拼音匹配，“wx”或“weixin”都能找到微信。";
 "Press Shift to cycle backwards" = "按 Shift 往回选";
 "App visibility" = "图标显示";
 "Show icon in menu bar" = "在菜单栏显示图标";
@@ -86,6 +87,7 @@
 /* About */
 "Version %@ (build %@)" = "版本 %@（构建 %@）";
 "A fast window switcher for macOS — an independent, MIT-licensed reimplementation inspired by HyperSwitch by Christian Baumgart. It does not contain any original HyperSwitch code." = "轻快的 macOS 窗口切换器。灵感来自 Christian Baumgart 的 HyperSwitch，独立重写，以 MIT 许可发布，不含任何 HyperSwitch 原版代码。";
+"NeoHyperSwitch never goes online by itself. “Check for Updates…” opens the download page in your browser, where you can compare the version number." = "NeoHyperSwitch 自己从不联网。点“检查更新…”会在浏览器里打开下载页，对比一下版本号就知道有没有新版。";
 "Report an Issue" = "反馈问题";
 "Restore Defaults…" = "恢复默认设置…";
 "Restore default preferences?" = "恢复默认设置？";
@@ -101,6 +103,7 @@
 "Launch at Login" = "登录时启动";
 "Reset Window Order" = "重置窗口次序";
 "About NeoHyperSwitch" = "关于 NeoHyperSwitch";
+"Check for Updates…" = "检查更新…";
 "Quit NeoHyperSwitch" = "退出 NeoHyperSwitch";
 "NeoHyperSwitch needs permissions" = "NeoHyperSwitch 需要权限";
 "%@: %@" = "%@：%@";

@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switcher = SwitcherController(thumbnailService: thumbnailService, focusTracker: focusTracker)
         statusBar = StatusBarController()
 
+        focusTracker.onFocusChange = { [weak self] in self?.switcher.focusDidChange() }
         focusTracker.start()
         wireHotKeyTap()
         wireStatusBar()

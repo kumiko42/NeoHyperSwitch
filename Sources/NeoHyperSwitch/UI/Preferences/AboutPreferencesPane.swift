@@ -20,12 +20,15 @@ final class AboutPreferencesPane: PreferencesContentController {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
         let versionLabel = NSTextField(labelWithString: tr("Version %@ (build %@)", version, build))
         versionLabel.textColor = .secondaryLabelColor
-        let header = horizontal([icon, vertical([name, versionLabel], spacing: 5), NSView()], spacing: 18)
+        let updates = button(tr("Check for Updates…")) { ProjectPage.latestRelease.open() }
+        let header = horizontal([icon, vertical([name, versionLabel], spacing: 5), NSView(), updates], spacing: 18)
         install([
-            header, hint(Self.descriptionText), separator(),
+            header, hint(Self.descriptionText),
+            hint(tr("NeoHyperSwitch never goes online by itself. “Check for Updates…” opens the download page in your browser, where you can compare the version number.")),
+            separator(),
             horizontal([
-                button("GitHub") { Self.open("https://github.com/kumiko42/spk-mac-neohyperswitch") },
-                button(tr("Report an Issue")) { Self.open("https://github.com/kumiko42/spk-mac-neohyperswitch/issues") },
+                button("GitHub") { ProjectPage.home.open() },
+                button(tr("Report an Issue")) { ProjectPage.issues.open() },
                 NSView(),
                 button(tr("Restore Defaults…")) { [weak self] in self?.restoreDefaults() }
             ])
@@ -35,11 +38,6 @@ final class AboutPreferencesPane: PreferencesContentController {
     override func reloadValues() {
         super.reloadValues()
         icon.image = NSApp.applicationIconImage
-    }
-
-    private static func open(_ address: String) {
-        guard let url = URL(string: address) else { return }
-        NSWorkspace.shared.open(url)
     }
 
     private func restoreDefaults() {

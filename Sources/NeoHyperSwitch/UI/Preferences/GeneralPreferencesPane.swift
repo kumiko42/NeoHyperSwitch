@@ -50,6 +50,7 @@ final class GeneralPreferencesPane: PreferencesContentController, NSTextFieldDel
             login, separator(),
             section(tr("Shortcuts"), views: [shortcuts,
                 hint(tr("A quick ⌘Tab tap switches to the previous window immediately without drawing the switcher. Hold ⌘ longer than this to see all windows.")),
+                hint(tr("While the switcher is open, keep holding ⌘ and type the first letters of an app or window to jump to it: “gc” finds Google Chrome. Chinese names match by pinyin, so “wx” finds 微信.")),
                 checkbox(tr("Press Shift to cycle backwards"), key: \.shiftCyclesBackwards)]),
             separator(),
             section(tr("App visibility"), views: [

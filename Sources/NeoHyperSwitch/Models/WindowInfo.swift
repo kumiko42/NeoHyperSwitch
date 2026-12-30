@@ -22,10 +22,4 @@ struct WindowInfo: Identifiable, Sendable {
     var displayTitle: String {
         title.isEmpty ? appName : title
     }
-
-    var subtitle: String {
-        appName
-    }
-
-    var cacheKey: CGWindowID { id }
 }

@@ -41,20 +41,15 @@
 
 ## 安装
 
-需要 macOS 14 或更新版本。目前要自己构建，先装好苹果的命令行工具（`xcode-select --install`），然后：
+需要 macOS 14 或更新版本，Apple 芯片和 Intel 都能用。
 
-```bash
-git clone https://github.com/kumiko42/spk-mac-neohyperswitch.git
-cd spk-mac-neohyperswitch
-make install
-```
+1. 到[下载页](https://github.com/kumiko42/spk-mac-neohyperswitch/releases/latest)下载 `NeoHyperSwitch-….zip`，解压后把应用拖进“应用程序”。
+2. 第一次打开会被 macOS 拦下，因为应用没有经过苹果公证。到“系统设置 → 隐私与安全性”，点“仍要打开”。
+3. 按提示允许两项权限：
+   - **辅助功能**：用来接管 `⌘Tab` 和切换窗口，必须开启。
+   - **屏幕录制**：用来生成窗口预览。不开也能切换，只是显示应用图标。
 
-第一次打开时，按提示允许两项权限：
-
-- **辅助功能**：用来接管 `⌘Tab` 和切换窗口，必须开启。
-- **屏幕录制**：用来生成窗口预览。不开也能切换，只是显示应用图标。
-
-> Releases 里的 1.0.0 是改名前的旧版，不包含上面这些功能。
+想自己构建的话，装好苹果的命令行工具后运行 `make install`，详见[开发说明](docs/DEVELOPMENT.md)。
 
 ## 按键
 
@@ -63,10 +58,11 @@ make install
 | 轻点 `⌘Tab` | 回到上一个窗口 |
 | 按住 `⌘`，连按 `Tab` | 挑选窗口，松开 `⌘` 切换 |
 | <code>⌘`</code> | 只看当前应用的窗口 |
+| 挑选时直接打字母 | 跳到对应的窗口：`gc` 是 Google Chrome，`wx` 是微信 |
 | 挑选时按 `Shift` | 往回退一个 |
 | `Esc` | 取消 |
 
-方向键、鼠标和直接打字查找也都可以用。界面有中文、日文和英文。全部操作和设置见[使用说明](docs/GUIDE.md)。
+方向键和鼠标也都可以用。界面有中文、日文和英文。全部操作和设置见[使用说明](docs/GUIDE.md)。
 
 ## 更多
 

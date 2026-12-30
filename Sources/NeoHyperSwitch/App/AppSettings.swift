@@ -126,7 +126,6 @@ final class AppSettings {
         static let appearanceTheme = "appearanceTheme"
         static let hideAnimation = "hideAnimation"
         static let appIconBadge = "appIconBadge"
-        static let appSwitcherWindowPreviews = "appSwitcherWindowPreviews"
         static let windowSortMode = "windowSortMode"
         static let appOrder = "appOrderBundleIDs"
     }
@@ -161,7 +160,6 @@ final class AppSettings {
             Key.appearanceTheme: AppearanceTheme.system.rawValue,
             Key.hideAnimation: HideAnimation.none.rawValue,
             Key.appIconBadge: AppIconBadge.medium.rawValue,
-            Key.appSwitcherWindowPreviews: true,
             Key.windowSortMode: WindowSortMode.recentWindows.rawValue
         ])
     }
@@ -229,18 +227,6 @@ final class AppSettings {
         }
         set {
             defaults.set(newValue.sorted().joined(separator: "\n"), forKey: Key.excludedBundleIDs)
-        }
-    }
-
-    var excludedBundleIDsText: String {
-        get { defaults.string(forKey: Key.excludedBundleIDs) ?? "" }
-        set {
-            let normalized = newValue
-                .split(whereSeparator: { $0 == "," || $0 == "\n" || $0 == ";" || $0 == " " })
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-                .joined(separator: "\n")
-            defaults.set(normalized, forKey: Key.excludedBundleIDs)
         }
     }
 
@@ -363,11 +349,6 @@ final class AppSettings {
         set { set(Key.appIconBadge, newValue.rawValue) }
     }
 
-    var appSwitcherWindowPreviews: Bool {
-        get { defaults.bool(forKey: Key.appSwitcherWindowPreviews) }
-        set { set(Key.appSwitcherWindowPreviews, newValue) }
-    }
-
     func resetToDefaults() {
         if language != .system { language = .system }
         includeMinimizedWindows = false
@@ -394,7 +375,6 @@ final class AppSettings {
             Key.appearanceTheme,
             Key.hideAnimation,
             Key.appIconBadge,
-            Key.appSwitcherWindowPreviews,
             Key.windowSortMode,
             Key.appOrder
         ] {

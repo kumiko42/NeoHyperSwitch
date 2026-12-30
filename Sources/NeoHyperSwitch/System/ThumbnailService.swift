@@ -326,8 +326,7 @@ final class ThumbnailService: @unchecked Sendable {
                         windowID: window.id,
                         token: token,
                         image: image,
-                        error: error?.localizedDescription,
-                        isOffscreen: !window.isOnScreen
+                        error: error?.localizedDescription
                     )
                 }
             }
@@ -338,15 +337,15 @@ final class ThumbnailService: @unchecked Sendable {
         windowID: CGWindowID,
         token: UUID,
         image: CGImage?,
-        error: String?,
-        isOffscreen: Bool
+        error: String?
     ) {
         guard captureTokens[windowID] == token else { return }
         captureTokens.removeValue(forKey: windowID)
         inFlight.remove(windowID)
         activeCaptures = max(0, activeCaptures - 1)
 
-        if let image, !(isOffscreen && Self.isNearlyBlank(image)) {
+        // A blank image is no preview, and must not replace a good one.
+        if let image, !Self.isNearlyBlank(image) {
             let cost = image.width * image.height * 4
             let cached = CachedThumbnail(image: image, date: Date())
             cache.setObject(cached, forKey: NSNumber(value: windowID), cost: cost)
@@ -398,9 +397,10 @@ final class ThumbnailService: @unchecked Sendable {
             || lower.contains("tcc")
     }
 
-    /// ScreenCaptureKit can successfully return an all-black frame for a
-    /// minimized or off-screen window. Treat that as "no thumbnail" so the UI
-    /// shows the app icon instead of a black rectangle.
+    /// ScreenCaptureKit can successfully return an all-black frame, for a
+    /// minimized or off-screen window but also for a visible one: Steam stops
+    /// drawing while other windows cover it. The switcher then keeps the last
+    /// good preview, or shows the app icon.
     private static func isNearlyBlank(_ image: CGImage) -> Bool {
         guard
             image.width > 2,

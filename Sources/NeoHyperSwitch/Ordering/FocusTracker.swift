@@ -17,6 +17,8 @@ final class FocusTracker {
     private var activationObserver: NSObjectProtocol?
     /// The application whose in-app focus changes are being reported.
     private var observedPID: pid_t?
+    /// The user may have moved to another window.
+    var onFocusChange: (() -> Void)?
     private let ownPID = ProcessInfo.processInfo.processIdentifier
 
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
@@ -111,6 +113,7 @@ final class FocusTracker {
         // Our own windows are few and always on top; asking ourselves through
         // Accessibility could only deadlock.
         observer.observe(pid: pid == ownPID ? nil : pid)
+        onFocusChange?()
     }
 
     /// The application being left, if nobody told us which of its windows was
@@ -152,6 +155,7 @@ final class FocusTracker {
         guard let focus = switchableFocus(report) else { return }
         history.recordFocusChange(to: focus, at: report.time)
         logOrder("focus moved to \(focus.windowID)")
+        onFocusChange?()
     }
 
     /// nil for panels and helper windows the switcher would never show: the
@@ -171,12 +175,13 @@ final class FocusTracker {
 
     private func makeFilter(for windows: [ServerWindow]) -> WindowFilter {
         let scope = WindowFilter.Scope(
-            // A window that is just being unminimized is not on screen yet.
+            // A window that is just appearing is not on screen yet.
             includeMinimized: true,
             includeOffscreen: true,
             includeAllWindows: settings.includeAllWindows,
             hideOverlays: settings.hideOverlayWindows,
-            excludedBundleIDs: settings.excludedBundleIDs
+            excludedBundleIDs: settings.excludedBundleIDs,
+            includeUnexplained: true
         )
         return WindowFilter(scope: scope, for: windows)
     }

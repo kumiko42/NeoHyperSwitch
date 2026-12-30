@@ -227,11 +227,7 @@ final class SecureInputHotKeys {
                 let flags = currentApp ? configuration.currentAppModifiers : configuration.allWindowsModifiers
                 onKeyDown?(KeyEventData(
                     keyCode: currentApp ? configuration.currentAppKeyCode : KeyCode.tab,
-                    characters: "",
-                    hasCommand: flags.contains(.maskCommand),
-                    hasShift: shift,
-                    hasControl: flags.contains(.maskControl),
-                    hasOption: flags.contains(.maskAlternate)
+                    modifiers: shift ? flags.union(.maskShift) : flags
                 ))
             } else {
                 Log.info("Switcher shortcut received through the Secure Input hot-key fallback")
@@ -239,16 +235,7 @@ final class SecureInputHotKeys {
             }
         default:
             guard switcherOpen, let keyCode = id.sessionKeyCode else { return }
-            // Delivered as plain navigation keys: the held modifier only
-            // exists because the user is still holding the shortcut.
-            onKeyDown?(KeyEventData(
-                keyCode: keyCode,
-                characters: "",
-                hasCommand: false,
-                hasShift: false,
-                hasControl: false,
-                hasOption: false
-            ))
+            onKeyDown?(KeyEventData(keyCode: keyCode, modifiers: []))
         }
     }
 

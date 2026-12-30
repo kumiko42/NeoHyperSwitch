@@ -4,9 +4,11 @@
 
 - [First launch](#first-launch)
 - [Switching windows](#switching-windows)
+- [Type to find](#type-to-find)
 - [Keys and mouse](#keys-and-mouse)
 - [Settings](#settings)
 - [Menu bar](#menu-bar)
+- [Updating](#updating)
 - [How do I…](#how-do-i)
 - [Troubleshooting](#troubleshooting)
 - [Control by URL](#control-by-url)
@@ -25,7 +27,7 @@ The Setup window opens the first time. Click **Open Settings…** next to each i
 
 macOS may ask for Touch ID or your password. Then go back to Setup and click **Recheck**. If `⌘Tab` still does nothing, click **Relaunch NeoHyperSwitch**.
 
-Updates do not ask for permissions again.
+Later updates from the same source do not ask for permissions again.
 
 ## Switching windows
 
@@ -39,6 +41,18 @@ Updates do not ask for permissions again.
 
 Windows are ordered by when you last used them, each on its own. If you have two browser windows and switch from one of them to Notes, a tap on `⌘Tab` takes you back to that same browser window, not the other one.
 
+## Type to find
+
+With many windows open this beats stepping through them. Hold `⌘` and press `Tab`. Once the panel is there, **keep holding `⌘`** and type. The selection jumps, and you switch when you let go of `⌘`.
+
+- **Initials:** `gc` finds Google Chrome.
+- **Any word:** `chrome` works too, and so does the beginning of any word in a window’s title.
+- **Chinese names by pinyin:** `wx` and `weixin` both find 微信.
+- **The same letter again** goes through the windows that match it.
+- A letter that matches nothing beeps and is ignored. After a pause of about a second you start over; `Delete` removes a letter.
+
+There is no text field, only the selection moves. App names count before titles, and the window you are in comes last. It does not matter which input method is active.
+
 ## Keys and mouse
 
 While the panel is open:
@@ -49,7 +63,7 @@ While the panel is open:
 | `Shift` | Previous window; hold it to keep going back |
 | `←` `→` | Previous, next |
 | `↑` `↓` | Row above, row below |
-| Type | Jump to the first window whose title or app name matches; `Delete` removes a character |
+| Type letters | Jump to a matching window, see [Type to find](#type-to-find) |
 | `Return`, or release `⌘` | Switch to the selected window |
 | `Esc` | Cancel |
 | Point at a preview | Select it |
@@ -83,7 +97,7 @@ Choose **Preferences…** from the menu bar icon. If the icon is hidden, open Ne
 | --- | --- | --- |
 | List windows by | Most recent window | **Most recent window** orders every window on its own. **App (grouped)** keeps an app’s windows together |
 | Include minimized windows | Off | They come last and are restored when chosen. A quick `⌘Tab` never brings them back |
-| Include windows from other Spaces and hidden apps | Off | |
+| Include windows from other Spaces and hidden apps | Off | Closed windows and helper windows that apps keep hidden are left out |
 | Include windows from other displays | Off | By default you only see windows on the display the panel opens on |
 | Include all windows that Mission Control shows | On | Adds background apps, titled dialogs and floating panels |
 | Hide transparent overlay windows | Off | Some background tools cover the screen with an invisible window, which shows up as an empty card. This removes it |
@@ -102,7 +116,7 @@ Choose **Preferences…** from the menu bar icon. If the icon is hidden, open Ne
 
 ### Permissions and About
 
-**Permissions** shows the state of all three and links to System Settings. **About** has the version, a link to report issues and **Restore Defaults…**, which leaves permissions and launch at login alone.
+**Permissions** shows the state of all three and links to System Settings. **About** has the version, **Check for Updates…**, a link to report issues and **Restore Defaults…**, which leaves permissions and launch at login alone.
 
 ## Menu bar
 
@@ -111,6 +125,14 @@ The menu opens the switcher, Preferences and Setup, toggles launch at login, and
 **Reset Window Order** forgets what you used when and starts over from the way windows are stacked now.
 
 An exclamation mark on the icon means a permission is missing.
+
+## Updating
+
+NeoHyperSwitch never goes online, so it cannot tell you about new versions. **Check for Updates…**, in the menu and under Preferences → About, opens the download page in your browser, where you can compare the version number.
+
+To update, quit the app and replace the one in Applications with the new download. Your settings and permissions stay.
+
+To be notified of new versions, choose **Watch → Custom → Releases** on the GitHub page.
 
 ## How do I…
 
@@ -127,7 +149,7 @@ An exclamation mark on the icon means a permission is missing.
 
 **The switch is on in System Settings, but it says “Not Granted” here.** Select NeoHyperSwitch in the list in System Settings, remove it with **−**, and add it again.
 
-**Icons only, no previews.** Turn on Screen Recording, then reopen the app. Copy-protected video can never be captured.
+**Icons only, no previews.** Turn on Screen Recording, then reopen the app. Copy-protected video can never be captured. Apps like Steam stop drawing while they are covered; they get a preview once you have switched to them.
 
 **Does it work in password fields?** Yes, but macOS hides key presses there, so typing to search does not.
 
