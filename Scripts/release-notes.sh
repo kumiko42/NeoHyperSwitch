@@ -25,8 +25,8 @@ cat <<EOF
 
 需要 macOS 14 或更新版本，Apple 芯片和 Intel 都能用。
 
-**English:** unzip, drag the app into Applications, then allow it under System Settings → Privacy & Security → Open Anyway. See the [README](https://github.com/kumiko42/spk-mac-neohyperswitch/blob/main/README.en.md).
+**English:** unzip, drag the app into Applications, then allow it under System Settings → Privacy & Security → Open Anyway. See the [README](https://github.com/kumiko42/NeoHyperSwitch/blob/main/README.en.md).
 
-**日本語:** 展開したアプリを「アプリケーション」に入れ、「システム設定 → プライバシーとセキュリティ」で「このまま開く」を押します。[README](https://github.com/kumiko42/spk-mac-neohyperswitch/blob/main/README.ja.md)
+**日本語:** 展開したアプリを「アプリケーション」に入れ、「システム設定 → プライバシーとセキュリティ」で「このまま開く」を押します。[README](https://github.com/kumiko42/NeoHyperSwitch/blob/main/README.ja.md)
 $CHANGES
 EOF

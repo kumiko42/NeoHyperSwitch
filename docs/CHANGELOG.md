@@ -2,6 +2,12 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的结构，版本号使用语义化版本。
 
+## [Unreleased]
+
+### 变更
+
+- GitHub 仓库改名为 [`kumiko42/NeoHyperSwitch`](https://github.com/kumiko42/NeoHyperSwitch)，应用里的链接也改成了新地址。
+
 ## [2.1.1] - 2026-12-31
 
 ### 修复

@@ -8,7 +8,7 @@ enum ProjectPage: String {
     case latestRelease = "/releases/latest"
 
     func open() {
-        guard let url = URL(string: "https://github.com/kumiko42/spk-mac-neohyperswitch" + rawValue) else { return }
+        guard let url = URL(string: "https://github.com/kumiko42/NeoHyperSwitch" + rawValue) else { return }
         NSWorkspace.shared.open(url)
     }
 }

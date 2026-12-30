@@ -43,7 +43,7 @@
 
 需要 macOS 14 或更新版本，Apple 芯片和 Intel 都能用。
 
-1. 到[下载页](https://github.com/kumiko42/spk-mac-neohyperswitch/releases/latest)下载 `NeoHyperSwitch-….zip`，解压后把应用拖进“应用程序”。
+1. 到[下载页](https://github.com/kumiko42/NeoHyperSwitch/releases/latest)下载 `NeoHyperSwitch-….zip`，解压后把应用拖进“应用程序”。
 2. 第一次打开会被 macOS 拦下，因为应用没有经过苹果公证。到“系统设置 → 隐私与安全性”，点“仍要打开”。
 3. 按提示允许两项权限：
    - **辅助功能**：用来接管 `⌘Tab` 和切换窗口，必须开启。

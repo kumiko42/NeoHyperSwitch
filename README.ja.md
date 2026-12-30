@@ -43,7 +43,7 @@
 
 macOS 14 以降が必要です。Apple シリコンと Intel の両方で動きます。
 
-1. [ダウンロードページ](https://github.com/kumiko42/spk-mac-neohyperswitch/releases/latest)から `NeoHyperSwitch-….zip` を入手し、展開したアプリを「アプリケーション」フォルダに入れます。
+1. [ダウンロードページ](https://github.com/kumiko42/NeoHyperSwitch/releases/latest)から `NeoHyperSwitch-….zip` を入手し、展開したアプリを「アプリケーション」フォルダに入れます。
 2. Apple の公証を受けていないため、最初は macOS に止められます。「システム設定 → プライバシーとセキュリティ」で「このまま開く」を押してください。
 3. 案内に従って 2 つの権限を許可します。
    - **アクセシビリティ**：`⌘Tab` を受け取り、ウインドウを切り替えるために必須です。

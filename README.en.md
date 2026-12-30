@@ -43,7 +43,7 @@ If you want lots of options, [AltTab](https://github.com/lwouis/alt-tab-macos) s
 
 Requires macOS 14 or later, on Apple silicon or Intel.
 
-1. Get `NeoHyperSwitch-….zip` from the [download page](https://github.com/kumiko42/spk-mac-neohyperswitch/releases/latest), unzip it and drag the app into Applications.
+1. Get `NeoHyperSwitch-….zip` from the [download page](https://github.com/kumiko42/NeoHyperSwitch/releases/latest), unzip it and drag the app into Applications.
 2. macOS blocks the first launch because the app is not notarized by Apple. Go to System Settings → Privacy & Security and click **Open Anyway**.
 3. Allow two permissions when asked:
    - **Accessibility** takes over `⌘Tab` and switches windows. Required.
